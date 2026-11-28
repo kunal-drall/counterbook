@@ -1,0 +1,107 @@
+---
+title: Rebalancing
+description: The fast loop corrects net exposure with maker orders on HyperCore. The slow loop moves inventory between venues. Both work around a delayed, one-way channel.
+---
+
+Swap flow is directional, so a liquidity position drifts away from its target mix. Most liquidity managers fix that by swapping their leftover tokens through an AMM, paying fees and slippage. Counterbook fixes the vault's **net** exposure on the deepest venue available, HyperCore's spot order book, as a maker, and leaves the pool position alone.
+
+## Skew
+
+The vault measures how far it is from its target mix with the skew $k$:
+
+$$
+k = \frac{P \cdot X - w^{*} \cdot \text{NAV}}{\text{NAV}}
+$$
+
+$X$ is the vault's total HYPE across both legs, $P$ the reference price, and $w^{*}$ the curator's target weight for HYPE (50% by default). $k > 0$ means the vault is long HYPE relative to target. Two curator parameters split the response:
+
+| Skew | Response |
+|---|---|
+| $\lvert k \rvert \le$ `softBand` | Nothing. The inventory term of the fee still nudges flow. |
+| `softBand` $< \lvert k \rvert \le$ `hardBand` | Maker order: ALO, a few ticks behind the touch |
+| $\lvert k \rvert >$ `hardBand` | Urgent order: IOC, limit a bounded distance through the mid |
+
+## Fast loop: net exposure
+
+The fast loop runs at the end of `afterSwap`, and in `poke()`, which anyone can call when no swaps are flowing. It dispatches at most one order action per `cooldownBlocks`, and every external call inside it has a gas stipend and is wrapped in `try`/`catch`, so it can never revert a swap.
+
+1. **Cheap pre-check (swaps only).** If the cooldown is running, or the swap left less gas than `minGasForLoop`, stop. With no live order, estimate the skew from the hook's cached inventory and stop if it is inside the soft band.
+2. **Full read.** Call `vault.nav()`. Stop if NAV is not valid, if any transfer is in transit, or if the CoreAgent does not yet exist as a HyperCore account.
+3. **Manage a live order.** If the hook has a live order record:
+   - if the HyperCore balance on that side holds nothing, the order filled or was rejected: clear the record and emit `MakerOrderCancelled` with reason 3;
+   - if it is older than `ttlBlocks`, or its price has moved more than the reprice tolerance away from the mid, send a cancel (action 11) and emit `MakerOrderCancelled` with reason 1 or 2.
+
+   Either way the loop stops here. A replacement order goes out on a later call, so the agent always cancels before it places.
+4. **Place an order** if $\lvert k \rvert$ is outside the soft band:
+   - **Side:** sell HYPE when $k > 0$, buy HYPE when $k < 0$.
+   - **Size:** $\min(\lvert k \rvert, \texttt{maxOrderFraction}) \times \text{NAV} / P$, capped by the free (not held) HyperCore balance of the token being sold, rounded down to a whole lot. Orders under HyperCore's 10 USDC minimum notional are skipped.
+   - **Price:** see the table below. Rounding to a valid tick only ever makes the order more passive.
+   - **Client order id:** `cloid = uint128(keccak256(abi.encode(block.number, nonce))) | 1`. It is never zero, because zero means "no live order".
+5. **Record and emit.** Store the order in `liveOrder()` and emit `MakerOrderPlaced(cloid, isBuy, limitPx, sz, tif, refPx)`.
+
+| Band | Time in force | Sell HYPE ($k > 0$) | Buy HYPE ($k < 0$) |
+|---|---|---|---|
+| Maker | 1 (ALO, add liquidity only) | ask + `offsetTicks` × tick, rounded up | bid − `offsetTicks` × tick, rounded down |
+| Urgent | 3 (IOC, immediate or cancel) | mid × (1 − `maxSlippage`) | mid × (1 + `maxSlippage`) |
+
+The `CoreAgent` checks every order again before encoding it: the asset must be the mandate's spot asset, the time in force ALO or IOC, the price on a valid tick and within `maxOrderDeviation` of the live mid, the size a whole lot, the notional at least 10 USDC, and the free HyperCore balance sufficient. See [whitelisted actions](/docs/hypercore#whitelisted-actions).
+
+### Order states
+
+```mermaid
+stateDiagram-v2
+  accTitle: Maker order lifecycle
+  accDescr: The hook starts idle. When the skew passes the soft band and the cooldown allows, it dispatches an order. On a later call, a balance on hold means the order rests; no hold means it filled or was rejected. A resting order returns to idle when its hold clears, or is cancelled when it is too old or the price moved.
+  [*] --> Idle
+  Idle --> Dispatched: skew past softBand, cooldown ok
+  Dispatched --> Resting: later call, hold > 0
+  Dispatched --> Idle: later call, hold == 0 (filled or rejected)
+  Resting --> Idle: hold == 0 (filled)
+  Resting --> Cancelling: age > ttlBlocks or price moved
+  Cancelling --> Idle: cancel sent, next call
+```
+
+| `MakerOrderCancelled.reason` | Meaning | Action sent |
+|---|---|---|
+| 1 | Older than `ttlBlocks` | Cancel by cloid |
+| 2 | Price moved more than the reprice tolerance from the mid | Cancel by cloid |
+| 3 | Nothing on hold any more: filled, or rejected or cancelled by HyperCore | None, inferred from balances |
+
+## What the hook cannot see
+
+CoreWriter is a one-way, delayed channel.
+
+- **Delay.** Hyperliquid delays order actions sent from CoreWriter on-chain for a few seconds, so an order placed in block $n$ reaches the book after the transaction that sent it has finished.
+- **No acknowledgement.** The EVM side receives no result. A rejected order does not revert anything.
+- **Silent ALO rejection.** An ALO order that would cross the book when it arrives is rejected, with no event on HyperEVM.
+
+So the protocol infers state from HyperCore balances only, read through precompile `0x801`:
+
+| What the hook reads later | What it concludes |
+|---|---|
+| `hold` > 0 on the order's side | The order is resting |
+| `hold` = 0 and balances changed | The order filled, fully or partly |
+| `hold` = 0 and balances unchanged | It was rejected or cancelled |
+
+NAV is always computed from balances, including `hold`, never from order status. A missed fill therefore never corrupts accounting; it only delays the next rebalance. The app and any indexer can join `MakerOrderPlaced.cloid` with HyperCore's `orderStatus`, `openOrders` and `userFills` for the CoreAgent address to show what happened. See [listen to events](/docs/integrate#listen-to-events).
+
+## Slow loop: sweep
+
+After several fast-loop rebalances the venues drift apart. Typically the pool leg ends up long the asset that flow sold to it, while the HyperCore float holds the other one. `sweep()` is permissionless and re-equalises them.
+
+- **Target.** Keep a share $\varphi^{*}$ of NAV on HyperCore (`coreFloatTarget`, 20% by default, capped by `maxCoreFloat`), split at the target weight $w^{*}$. To avoid churn, the float only moves when it is more than 25% (relative) away from its target.
+- **HyperEVM to HyperCore.** The vault removes the liquidity it needs and hands the tokens to the CoreAgent, which bridges them:
+  - native HYPE is sent to the HYPE system address `0x2222222222222222222222222222222222222222`;
+  - USDC goes through Circle's CoreDepositWallet, `deposit(amount, type(uint32).max)`, which credits the spot balance.
+- **HyperCore to HyperEVM.** The CoreAgent sends a spot send (action 6) to the token's system address. HyperCore credits the same address on HyperEVM in a later block, and the vault pulls the tokens back with `withdrawToVault`.
+- **In-transit lock.** A sweep that moves tokens starts a lock of `transitBlocks` blocks, fixed at deployment. Until it ends, a further sweep, deposits, redemptions, recentering and crystallisation revert, and NAV counts transfers in flight in `transit0` and `transit1`; the fast loop pauses while those are non-zero. This is the simplest correct choice for v0.
+
+<Callout type="warn" title="Open item: the HyperCore to HyperEVM path">
+The v0 `CoreAgent` returns tokens with action 6 (spot send) to the system address. Hyperliquid's current transfer documentation and hyper-evm-lib's `bridgeToEvm` describe action 13 (send asset) for this direction. The return path is verified on testnet before any mainnet deployment.
+</Callout>
+
+## Rebalancing cost
+
+HyperCore's base-tier spot fees are **0.040% for makers and 0.070% for takers**, from Hyperliquid's [fee schedule](https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees). A maker order saves about 3 bp against taking, plus the half-spread a taker would cross, and earns whatever spread it captures. Maker orders may not fill; the IOC past the hard band pays the taker rate. There is no perp position, so no margin, funding or liquidation.
+
+Rate limits shape the loop too: HyperCore allows each address one request per 1 USDC traded cumulatively, after an initial buffer of 10,000 requests. The cooldown, the threshold dispatch and cancel-before-place keep the CoreAgent well inside that budget. See [rate limits](/docs/hypercore#rate-limits).

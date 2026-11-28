@@ -1,0 +1,75 @@
+---
+title: Runbook
+description: Run the tests locally, deploy to HyperEVM testnet and mainnet, activate the HyperCore account and seed the vault.
+---
+
+## Local tests
+
+From the repository root:
+
+```bash
+# contracts
+cd contracts && forge build && forge test
+
+# SDK
+pnpm --filter @counterbook/sdk typecheck && pnpm --filter @counterbook/sdk test
+
+# web (app, landing and these docs)
+pnpm --filter web exec tsc --noEmit && pnpm --filter web build
+```
+
+The contract tests run in layers:
+
+| Layer | What it covers |
+|---|---|
+| Unit tests | Fee vectors (shared with the SDK through `test/vectors`), unit conversions pinned to live values, tick and lot rounding, CoreWriter bytes against the documented layout |
+| Mocks | Precompiles replaced with `vm.etch`: normal, reverting, empty, gas-burning and zero-value reads. A CoreWriter mock records actions, and an exchange mock applies fills or rejections a few blocks later to cover the delay and silent ALO rejection. |
+| Fuzz | Fee bounds, I1, I2, I5 and I8 |
+| Invariants | A handler running random swaps, deposits, redemptions, pokes and fills; checks I3, I4, I6 and I7 |
+| Fork | A chain-999 fork with hyper-evm-lib's `CoreSimulatorLib` for balances and the BBO |
+
+## Deploy
+
+Deployment never puts a private key in a file, an environment variable or a command argument.
+
+1. **Import the deployer into a keystore.**
+
+   ```bash
+   cast wallet import counterbook-deployer --interactive
+   ```
+
+   Every script then runs with `--account counterbook-deployer` (or a hardware wallet), for example:
+
+   ```bash
+   forge script <script> --rpc-url https://rpc.hyperliquid.xyz/evm --account counterbook-deployer --broadcast
+   ```
+
+2. **Make the deployer a HyperCore user and enable big blocks.** An address becomes a HyperCore user once it receives a HyperCore asset such as USDC. Then send the HyperCore action `{"type": "evmUserModify", "usingBigBlocks": true}` for the deployer. Contract deployments do not fit in a 3M-gas small block; big blocks allow 30M gas, once a minute. The JSON-RPC method `bigBlockGasPrice` estimates the base fee of the next big block. Unset the flag afterwards so ordinary transactions go back to small blocks.
+
+3. **Mine the hook address.** Use `HookMiner` to find a CREATE2 salt whose address carries exactly the flags `beforeInitialize | beforeAddLiquidity | beforeSwap | afterSwap`, for the deterministic deployer `0x4e59b44847b379578588920cA78FbF26c0B4956C` that Foundry scripts use for salted deployments. It has code on both 999 and 998.
+
+4. **Deploy and wire.** Deploy the hook at the mined address, then the vault, which deploys its `CoreAgent`. Call `hook.wire(vault)` from the `wirer` address; it checks that the vault and agent point back at the hook and run the same mandate.
+
+5. **Activate the CoreAgent on HyperCore.** Credit its HyperCore account with 1 USDC, either with a spot send from a funded HyperCore account or through the CoreDepositWallet. Confirm `coreAgent.coreAccountActive()` returns true (precompile `0x810`). Until it does, the hook skips rebalancing.
+
+6. **Initialize the pool** with `fee = DYNAMIC_FEE_FLAG` (`0x800000`) at the reference `sqrtPriceX96` computed from the current BBO mid. Only the `wirer` can initialize, and only once.
+
+7. **Seed the vault.** Deposit HYPE and USDC, call `sweep()` to fund the HyperCore float, then `recenter()` to place the position.
+
+8. **Prove a rebalance.** Make one small swap that skews the vault past the soft band and trips the fast loop. Record the transaction hash, the CoreWriter `RawAction` log, and the matching order on HyperCore (`orderStatus` by cloid for the CoreAgent address).
+
+9. **Record the deployment** in `contracts/deployments/<chainId>.json`: addresses, pool id, pool key, deploy block and named transaction hashes, every value from an on-chain transaction. The same record goes into `packages/sdk/src/deployments/<chainId>.json`, which the SDK's `getDeployment`, the app and the [addresses](/docs/contracts#addresses) on these docs read. Until then those files hold `null` and every surface shows the network as not deployed.
+
+## Testnet (998)
+
+Counterbook deploys to HyperEVM testnet before mainnet, as a rehearsal.
+
+- **No Uniswap v4 on 998.** Deploy your own PoolManager and StateView before the Counterbook contracts. The Business Source License allows this for non-production use. Record them in the deployment's `uniswap` field.
+- **Testnet mandate.** HYPE/USDC spot pair `@1035` (asset id 11035), perp index 135, HYPE token index 1105, USDC `0x2B3370eE501B4a559b57D449569354196457D8Ab`, CoreDepositWallet `0x0B80659a4076E9E93C7DbE0f10675A16a3e5C206`.
+- **Thin books.** Testnet books are much thinner than mainnet, so testnet parameters use wider spread, gap and basis caps. With mainnet values, most swaps would read `DISLOCATED`.
+- **RPC.** `https://rpc.hyperliquid-testnet.xyz/evm`. HyperCore info API: `https://api.hyperliquid-testnet.xyz/info`.
+- **Verify the return path.** Exercise a full sweep in both directions, including HyperCore to HyperEVM, before any mainnet deployment. See the [open item](/docs/hypercore#never-reachable).
+
+## Mainnet (999)
+
+Mainnet uses Uniswap's PoolManager at `0x12D4Fd9C5DeDd00ab8a0bCe2CF0167bbf94b6B1F` and the mainnet mandate (`@107`, asset id 10107, perp 159, HYPE token 150). Follow the same steps with the mainnet RPC, `https://rpc.hyperliquid.xyz/evm`. Deploying and funding mainnet contracts needs the maintainers' approval.

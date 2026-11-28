@@ -1,0 +1,554 @@
+@import "tailwindcss";
+@import "../../styles/tokens.css";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+/*
+ * Counterbook docs theme. Fumadocs UI reads --color-fd-*; these map the brand primitives in
+ * tokens.css onto it. Light is paper and carbon, dark is ink and graphite, brass is the one accent.
+ *
+ * Two docs-only shades are derived for text contrast (WCAG AA on paper):
+ *   #7a5b24  brass for text on paper (brass-deep #8e6b2e is 4.2:1 on paper; this is 5.3:1)
+ *   #565c62  secondary text on paper (5.2:1)
+ */
+@theme {
+  --color-fd-background: var(--color-paper);
+  --color-fd-foreground: var(--color-carbon);
+  --color-fd-muted: #e3e4de;
+  --color-fd-muted-foreground: #565c62;
+  --color-fd-popover: #f3f4f0;
+  --color-fd-popover-foreground: var(--color-carbon);
+  --color-fd-card: #e6e7e1;
+  --color-fd-card-foreground: var(--color-carbon);
+  --color-fd-border: var(--color-paper-rule);
+  --color-fd-primary: #7a5b24;
+  --color-fd-primary-foreground: #f3f4f0;
+  --color-fd-secondary: #e3e4de;
+  --color-fd-secondary-foreground: var(--color-carbon);
+  --color-fd-accent: #dcddd6;
+  --color-fd-accent-foreground: var(--color-carbon);
+  --color-fd-ring: var(--color-brass-deep);
+  --color-fd-overlay: rgb(16 19 22 / 0.3);
+
+  /* Small radii everywhere: hierarchy comes from width and weight, not rounded boxes. */
+  --radius-lg: var(--radius-md);
+  --radius-xl: var(--radius-md);
+  --radius-2xl: 8px;
+
+  --fd-layout-width: 1440px;
+}
+
+.dark {
+  --color-fd-background: var(--color-ink);
+  --color-fd-foreground: var(--color-fog);
+  --color-fd-muted: var(--color-graphite);
+  --color-fd-muted-foreground: var(--color-steel);
+  --color-fd-popover: var(--color-graphite);
+  --color-fd-popover-foreground: var(--color-fog);
+  --color-fd-card: var(--color-graphite);
+  --color-fd-card-foreground: var(--color-fog);
+  --color-fd-border: var(--color-slate);
+  --color-fd-primary: var(--color-brass);
+  --color-fd-primary-foreground: var(--color-ink);
+  --color-fd-secondary: #1b2125;
+  --color-fd-secondary-foreground: var(--color-fog);
+  --color-fd-accent: #1f262b;
+  --color-fd-accent-foreground: var(--color-fog);
+  --color-fd-ring: var(--color-brass);
+  --color-fd-overlay: rgb(0 0 0 / 0.5);
+}
+
+/* neutral.css retints the sidebar in dark mode; keep it on the brand surfaces. */
+.dark #nd-sidebar {
+  --color-fd-muted: var(--color-graphite);
+  --color-fd-secondary: #1b2125;
+  --color-fd-muted-foreground: var(--color-steel);
+}
+
+/* Docs-local semantic aliases. */
+:root {
+  --cb-accent-line: var(--color-brass-deep);
+  --cb-rule: var(--color-paper-rule);
+  --cb-transit: #5d6b7a; /* transit steel, darkened for text on paper (4.6:1) */
+  --cb-raised: #e6e7e1;
+}
+.dark {
+  color-scheme: dark;
+  --cb-accent-line: var(--color-brass);
+  --cb-rule: var(--color-slate);
+  --cb-transit: var(--color-transit);
+  --cb-raised: var(--color-graphite);
+}
+
+/* ---------- base ---------- */
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-optical-sizing: auto;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-brass) 35%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-fd-ring);
+  outline-offset: 2px;
+}
+
+/* ---------- header wordmark ---------- */
+
+.cb-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  line-height: 1;
+}
+.cb-wordmark-name {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variation-settings: "wdth" 72;
+  letter-spacing: -0.005em;
+  color: var(--color-fd-foreground);
+}
+.cb-wordmark-surface {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variation-settings: "wdth" 100;
+  color: var(--color-fd-muted-foreground);
+  padding-inline-start: 0.55rem;
+  border-inline-start: 1px solid var(--cb-rule);
+}
+
+/* ---------- sidebar ---------- */
+
+/* Active page: a brass rule on the leading edge instead of a filled pill. */
+#nd-sidebar a[data-active="true"] {
+  background: transparent;
+  color: var(--color-fd-foreground);
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--color-fd-primary);
+  border-radius: 0;
+}
+#nd-sidebar a[data-active="false"]:hover {
+  background: var(--color-fd-accent);
+}
+/* Section separators ("Protocol", "Build", ...): condensed, not all caps. */
+#nd-sidebar p {
+  font-variation-settings: "wdth" 80;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- page title ---------- */
+
+.cb-page-title {
+  font-size: clamp(2rem, 1.6rem + 1.6vw, 2.75rem);
+  line-height: 1.05;
+  font-weight: 700;
+  font-variation-settings: "wdth" 70;
+  letter-spacing: -0.012em;
+  color: var(--color-fd-foreground);
+  text-wrap: balance;
+}
+.cb-page-description {
+  font-size: 1.125rem;
+  line-height: 1.5;
+  max-width: 62ch;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* App Shell placeholder while a page streams in on client navigation. */
+.cb-page-loading {
+  min-height: 60vh;
+}
+
+/* ---------- prose ---------- */
+
+.prose {
+  --tw-prose-links: var(--color-fd-foreground);
+  font-size: 1rem;
+  line-height: 1.7;
+}
+.prose :where(p, li) {
+  text-wrap: pretty;
+}
+.prose :where(h2, h3, h4):not(:where(.not-prose, .not-prose *)) {
+  letter-spacing: -0.006em;
+  text-wrap: balance;
+}
+.prose :where(h2):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1.625rem;
+  line-height: 1.15;
+  font-weight: 650;
+  font-variation-settings: "wdth" 76;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--cb-rule);
+}
+.prose :where(h3):not(:where(.not-prose, .not-prose *)) {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  font-weight: 620;
+  font-variation-settings: "wdth" 84;
+}
+.prose :where(h4):not(:where(.not-prose, .not-prose *)) {
+  font-weight: 620;
+  font-variation-settings: "wdth" 90;
+}
+.prose :where(a):not(:where([data-card], .not-prose, .not-prose *)) {
+  text-decoration-line: underline;
+  text-decoration-color: var(--cb-accent-line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  transition: text-decoration-thickness 120ms var(--ease-out-quart);
+}
+.prose :where(a):not(:where([data-card], .not-prose, .not-prose *)):hover {
+  opacity: 1;
+  text-decoration-thickness: 2px;
+}
+.prose :where(strong):not(:where(.not-prose, .not-prose *)) {
+  font-weight: 640;
+}
+
+/* Inline code and code blocks: Plex Mono; numbers in prose stay Archivo. */
+.prose :where(code):not(:where(pre code, .not-prose, .not-prose *)) {
+  font-size: 0.875em;
+  border-radius: var(--radius-xs);
+  padding: 0.1em 0.3em;
+  /* Break only identifiers that cannot fit on a line of their own (long hex), never short names. */
+  overflow-wrap: break-word;
+}
+pre,
+code,
+kbd {
+  font-family: var(--font-mono);
+}
+figure.shiki,
+.prose :where(figure):has(> pre) {
+  border-radius: var(--radius-md);
+}
+
+/* Tables: tabular figures, hairline rules, header set slightly condensed. */
+.prose :where(table):not(:where(.not-prose, .not-prose *)) {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.prose :where(thead th):not(:where(.not-prose, .not-prose *)) {
+  font-weight: 620;
+  font-variation-settings: "wdth" 88;
+  vertical-align: bottom;
+}
+.prose :where(td, th):not(:where(.not-prose, .not-prose *)) {
+  vertical-align: top;
+}
+
+/* KaTeX: display math scrolls inside its block on narrow screens instead of widening the page. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+.katex {
+  font-size: 1.06em;
+}
+@media (max-width: 480px) {
+  .katex-display > .katex {
+    font-size: 0.92em;
+  }
+}
+/* Keep short inline formulas (f_max, |k|) on one line. */
+.prose :not(.katex-display) > .katex {
+  white-space: nowrap;
+}
+
+/* Callouts: a ruled note, not a tinted card. */
+.prose :where([role="note"], .fd-callout) {
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Planned (v1) tag ---------- */
+
+.cb-planned {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 0.8125em;
+  line-height: 1.3;
+  font-weight: 560;
+  font-variation-settings: "wdth" 88;
+  color: var(--color-fd-primary);
+  border: 1px solid var(--cb-accent-line);
+  border-radius: var(--radius-xs);
+  padding: 0.05em 0.4em;
+  vertical-align: 0.06em;
+}
+
+/* ---------- deployment status ---------- */
+
+.cb-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  white-space: nowrap;
+  font-weight: 560;
+}
+.cb-status::before {
+  content: "";
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 999px;
+  border: 1.5px dashed var(--cb-transit);
+}
+.cb-status[data-state="pending"] {
+  color: var(--cb-transit);
+}
+.cb-status[data-state="none"] {
+  color: var(--color-fd-muted-foreground);
+}
+.cb-status[data-state="none"]::before {
+  border-style: solid;
+  border-color: var(--color-fd-muted-foreground);
+}
+.cb-status[data-state="live"]::before {
+  border: 0;
+  background: var(--color-patina);
+}
+.cb-addr {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.cb-deploy {
+  padding: 1rem 1rem 0.875rem;
+  border: 1px solid var(--cb-rule);
+  border-radius: var(--radius-md);
+}
+.cb-deploy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.cb-deploy-name {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  font-variation-settings: "wdth" 82;
+}
+.cb-deploy-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-fd-muted-foreground);
+  overflow-wrap: anywhere;
+}
+.cb-deploy-table {
+  margin-top: 0.75rem;
+  overflow-x: auto;
+}
+.cb-deploy-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.cb-deploy-table :is(th, td) {
+  text-align: start;
+  padding: 0.4rem 0.75rem 0.4rem 0;
+  border-top: 1px solid var(--cb-rule);
+  vertical-align: top;
+}
+.cb-deploy-table th {
+  font-weight: 620;
+  border-top: 0;
+}
+
+/* ---------- one-inventory diagram ---------- */
+
+.cb-balance {
+  margin-block: 2rem 2.5rem;
+  padding: 1.25rem 1rem 1rem;
+  border: 1px solid var(--cb-rule);
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--cb-raised) 55%, transparent);
+}
+.cb-balance-head {
+  text-align: center;
+}
+.cb-balance-vault {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variation-settings: "wdth" 72;
+  color: var(--color-fd-foreground);
+}
+.cb-balance-sub {
+  margin: 0.25rem auto 0;
+  max-width: 34ch;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-fd-muted-foreground);
+}
+.cb-balance-beam {
+  position: relative;
+  height: 2.25rem;
+  /* hangers land on the centre of each leg column */
+  margin-inline: calc(25% - 0.1875rem);
+}
+.cb-balance-beam::before {
+  /* the beam */
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 1rem;
+  height: 3px;
+  background: var(--cb-accent-line);
+  border-radius: 2px;
+}
+.cb-balance-beam::after {
+  /* hangers to each pan */
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 1rem;
+  bottom: 0;
+  border-inline: 1px solid var(--cb-accent-line);
+}
+.cb-balance-fulcrum {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform: translateX(-50%);
+  border-inline: 0.55rem solid transparent;
+  border-bottom: 0.9rem solid var(--cb-accent-line);
+}
+.cb-balance-legs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.cb-balance-leg {
+  padding: 0.875rem 0.875rem 0.75rem;
+  border-top: 2px solid var(--cb-accent-line);
+  background: var(--color-fd-background);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+.cb-balance-leg-name {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 680;
+  font-variation-settings: "wdth" 78;
+}
+.cb-balance-leg-where {
+  margin: 0.1rem 0 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+}
+.cb-balance-leg ul {
+  margin: 0;
+  padding-inline-start: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  list-style: disc;
+}
+.cb-balance-leg li + li {
+  margin-top: 0.35rem;
+}
+.cb-balance-leg li::marker {
+  color: var(--cb-accent-line);
+}
+.cb-balance-sweep {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.875rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: center;
+  color: var(--cb-transit);
+}
+.cb-balance-sweep-line {
+  flex: 1;
+  min-width: 1rem;
+  border-top: 1px dashed var(--cb-transit);
+}
+@media (max-width: 520px) {
+  .cb-balance {
+    padding-inline: 0.625rem;
+  }
+  .cb-balance-legs {
+    gap: 0.5rem;
+  }
+  .cb-balance-leg {
+    padding: 0.75rem 0.625rem 0.625rem;
+  }
+}
+
+/* ---------- mermaid ---------- */
+
+.cb-mermaid {
+  margin-block: 1.75rem;
+}
+.cb-mermaid-canvas {
+  min-height: 8rem;
+  padding: 1rem;
+  border: 1px solid var(--cb-rule);
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.cb-mermaid-canvas[data-status="ready"] {
+  min-height: 0;
+}
+.cb-mermaid-svg {
+  display: flex;
+  justify-content: center;
+}
+.cb-mermaid-svg svg {
+  height: auto;
+}
+@media (max-width: 640px) {
+  /* Natural size with horizontal scroll inside the figure, so labels stay readable. */
+  .cb-mermaid-svg {
+    justify-content: flex-start;
+  }
+  .cb-mermaid-svg svg {
+    flex-shrink: 0;
+    max-width: none !important;
+    /* natural size, but never more than 2.5 screens wide */
+    width: min(var(--mmd-w, 100%), 250%) !important;
+  }
+}
+.cb-mermaid-note {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+}
+.cb-mermaid-source {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+}
+.cb-mermaid-source summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.cb-mermaid-source pre {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--cb-rule);
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--color-fd-foreground);
+}

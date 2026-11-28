@@ -285,7 +285,7 @@ After several fast-loop rebalances the venues drift apart. Typically the pool le
   - HYPE: `CoreAgent` sends native HYPE to `0x2222…2222`.
   - USDC: `CoreAgent` calls CoreDepositWallet `deposit(amount, type(uint32).max)`.
   - Credit lands after the next qualifying EVM block.
-- **Core → EVM:** CoreWriter action 6, spot send `(systemAddress(token), tokenIndex, wei)`. The credit arrives as an EVM balance in a later block. Verify the USDC return path against `CoreWriterLib` in hyper-evm-lib before mainnet.
+- **Core → EVM:** CoreWriter action 13, send asset `(systemAddress(token), address(0), SPOT_DEX, SPOT_DEX, tokenIndex, wei)`, where `SPOT_DEX = type(uint32).max`. The linked token's system transaction credits this contract's EVM address in a later block. A transfer costs 200k gas at the next block's base price, paid from the account's HYPE on Core, so quote-token transfers need a small HYPE balance there ([transfers docs](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers); hyper-evm-lib `CoreWriterLib.bridgeToEvm`).
 - While transfers are in flight, `x_transit` and `y_transit` track them, and **deposits, redemptions, recentering and crystallization revert** until `inTransit == 0` or `transitDeadline` passes. This is the simplest correct choice for v0.
 
 ---
@@ -370,15 +370,16 @@ Every input is chain state: NAV from both venues and `P` from HyperCore. **Any d
 |---|---|
 | Action 1, limit order | `asset == SPOT_ASSET`, `reduceOnly == false`, `tif ∈ {1 ALO, 3 IOC}`, `|px − P|/P ≤ maxOrderDeviation`, `sz` within the size cap and free balance |
 | Action 11, cancel by cloid | `asset == SPOT_ASSET` |
-| Action 6, spot send | `destination` ∈ system addresses of the two mandate tokens only (`0x2222…2222`; the `0x20…` address for USDC). Funds can only return to this contract on EVM. |
+| Action 13, send asset | `destination` ∈ system addresses of the two mandate tokens only (`0x2222…2222`; the `0x20…` address for USDC), `subAccount` = 0, both dex = `type(uint32).max` (spot). Funds can only return to this contract on EVM. Quote-token transfers need a small HYPE balance on Core for the transfer gas. |
 
 **Never callable**, so no code path should exist for them:
 - 2 vault transfer
 - 3/4/5 staking
 - 7 USD class transfer
 - 9 **add API wallet**: this would give an off-chain key trading control of the account
+- 6 spot send (transfers go through the constrained action 13 instead)
 - 12 approve builder fee
-- 13 send asset
+- 13 send asset to any other destination, sub-account or dex
 - 15 borrow/lend: v1 only, behind its own bounds
 
 **Activation.** "Unactivated accounts cannot send CoreWriter actions." The deploy script must credit the CoreAgent's Core account with at least 1 USDC. Then `0x810(agent)` must return true before any order is sent.
@@ -515,7 +516,7 @@ All of this fits easily in a 3M-gas small block. Measure with `forge snapshot`.
 ## 17. Open questions
 
 1. **Delay and rejections.** Measure the ALO rejection rate and fill latency at 0, 1 and 3 ticks behind the touch on mainnet, with $10–20 orders.
-2. **USDC Core→EVM.** Confirm the return path (spot send to the USDC system address) against the current `CoreWriterLib`.
+2. **USDC Core→EVM.** Exercise the send-asset return path on testnet (Core → EVM credit through the CoreDepositWallet-linked token) before mainnet.
 3. **Dispatch inside the swap.** Should the fast loop run inside `afterSwap` at all, or only in `poke()`? It runs in-swap for the no-keeper story; measure the extra gas on routed swaps (KyberSwap and 0x estimates).
 4. **Core float size.** Is 20% `φ*` right? Less float means less exposure to the book and more frequent sweeps.
 5. **Elysium.** Its sequencer-attested data and keeper-submitted orders change the trust model. Decide whether the v1 Elysium vault is a separate product tier.

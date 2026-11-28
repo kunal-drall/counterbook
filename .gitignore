@@ -23,3 +23,5 @@ docs/BRAND.md
 # vendored third-party agent skills (restore with: npx skills experimental_install)
 .agents/
 .claude/skills/
+apps/web/.source/
+apps/web/tsconfig.tsbuildinfo

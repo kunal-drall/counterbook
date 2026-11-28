@@ -1,0 +1,151 @@
+---
+title: Fee model
+description: How the hook prices every swap from the in-block HyperCore order book, with units, regimes and a worked example on live data.
+---
+
+Every swap through the Counterbook pool pays a fee computed in `beforeSwap` from three reads taken in the same block: the HyperCore best bid and offer, the HyperCore perp oracle price, and the pool's own price. The function lives in `contracts/src/libraries/FeeMath.sol`. `@counterbook/sdk` ports it bit for bit as `computeFee`, so any fee can be recomputed off-chain.
+
+## The formula
+
+$$
+f = \operatorname{clamp}\big(f_{\text{base}} + \alpha t + \beta s/2 + \gamma i,\ f_{\min},\ f_{\max}\big)
+$$
+
+with
+
+$$
+\begin{aligned}
+P &= (\text{bid} + \text{ask})\,/\,2 \\
+g &= (p - P)\,/\,P \\
+s &= (\text{ask} - \text{bid})\,/\,P \\
+t &= \max(0,\ d\,g) \\
+i &= d\,k
+\end{aligned}
+$$
+
+| Symbol | Meaning | Unit |
+|---|---|---|
+| $P$ | Reference price: the mid of the HyperCore spot BBO, read from precompile `0x80e` | price |
+| $p$ | Pool price, from the pool's `slot0` | price |
+| $g$ | Signed gap between the pool and the book. Positive when the pool prices HYPE above the book. | pips |
+| $s$ | Relative spread of the book | pips |
+| $d$ | Trade direction: $+1$ when the trader sells HYPE to the pool (`zeroForOne`), $-1$ when they buy it | |
+| $t$ | Toxic gap: the part of the gap the trade profits from | pips |
+| $k$ | Vault skew: positive when the vault holds more HYPE than its target weight | frac |
+| $i$ | Inventory term: positive when the trade makes the skew worse | frac |
+| $\alpha,\ \beta,\ \gamma$ | Curator weights for the three terms | mult |
+| $f_{\text{base}},\ f_{\min},\ f_{\max}$ | Base fee, floor and ceiling | pips |
+
+The pool is created with Uniswap's `DYNAMIC_FEE_FLAG` (`0x800000`), and the hook returns `fee | OVERRIDE_FEE_FLAG` (`0x400000`) on every path, so the PoolManager always charges the fee the hook computed.
+
+## The three terms
+
+**Gap term, $\alpha\,t$.** When the pool price is stale relative to the book, an arbitrageur can trade against the pool and close the gap on HyperCore. With $\alpha = 1$ they pay roughly the stale value they take, so arbitrage only happens once the gap exceeds the fee, and liquidity providers keep the rest. Only the direction that profits from the gap pays it: $t$ is zero for trades that move the pool toward the book. This term follows [Aven](https://github.com/SATISH-JALAN/Aven)'s in-block gap-fee idea.
+
+**Spread term, $\beta\,s/2$.** A wide book means the market is uncertain about the price. The fee charges for half the spread, weighted by $\beta$.
+
+**Inventory term, $\gamma\,i$.** Trades that push the vault further from its target mix pay more. Trades that bring it back pay less, down to the floor $f_{\min}$. In effect the pool advertises for the flow that rebalances it, in the style of Avellaneda and Stoikov's inventory skew. An arbitrageur who trades in the rebalancing direction rebalances the vault at a discount.
+
+## Units
+
+All fee quantities are 1e6-scaled integers. A fraction stored as frac and the same quantity read as pips are the same number, which is why gap, spread and skew can be added straight into a fee.
+
+| Unit | Scale | Example | Used for |
+|---|---|---|---|
+| pips | 1e-6 | 500 pips = 5 bp = 0.05% | Fees (Uniswap v4 fee units); `gapPips`, `spreadPips`, `skewPips` in `SwapPriced` |
+| frac | 1,000,000 = 100% | 50,000 = 5% | Skew, weights, bands, fractions of NAV |
+| mult | 1,000,000 = 1.0x | 5,000 = 0.005 | $\alpha$, $\beta$, $\gamma$ |
+| X18 | 1e18 | 62.8445 USDC per HYPE = 62,844,500,000,000,000,000 | Human-unit prices such as `Nav.priceX18` |
+
+One basis point (bp) is 100 pips.
+
+## Regimes
+
+Every `SwapPriced` event carries a regime label. Regimes exist for observability: except for `DISLOCATED` and `FALLBACK`, they do not change the number.
+
+| Regime | Code | Condition, checked in this order | Fee charged |
+|---|---|---|---|
+| `FALLBACK` | 3 | A HyperCore read failed, or the bid is zero, or the book is crossed, or the oracle price is zero | `fallbackFee`, fixed at deployment |
+| `DISLOCATED` | 2 | basis > `basisCap`, or spread > `spreadCap`, or toxic gap > `gapCap` | $f_{\max}$ |
+| `REBALANCING` | 1 | $\lvert k \rvert$ > `softBand`, or a maker order is live | Formula |
+| `CALM` | 0 | Otherwise | Formula |
+
+**Basis check.** The basis compares the spot mid with the perp oracle: $\text{basis} = \lvert P - P_{\text{oracle}} \rvert / P$. A large basis suggests the spot book is dislocated or being manipulated, so the hook charges $f_{\max}$ and vault actions are blocked. This check needs a perp market for the asset, which is why the v0 mandate excludes spot-only tokens.
+
+## Exact integer steps
+
+The contract evaluates the formula in integer arithmetic. Unsigned divisions floor and signed divisions truncate toward zero. For HYPE, `szDecimals` is 2.
+
+```text
+mid            = (bid + ask) / 2
+refPriceX18    = mid * 1e18 / 10^(8 - szDecimals)
+oraclePriceX18 = oraclePx * 1e18 / 10^(6 - szDecimals)
+gapPips        = (poolPriceX18 - refPriceX18) * 1e6 / refPriceX18
+spreadPips     = (ask - bid) * 1e6 / mid
+basisPips      = |refPriceX18 - oraclePriceX18| * 1e6 / refPriceX18
+t              = max(0, d * gapPips)
+termGap        = alpha * t / 1e6
+termSpread     = beta * spreadPips / 2e6
+termInv        = gamma * (d * skewPips) / 1e6
+fee            = clamp(baseFee + termGap + termSpread + termInv, minFee, maxFee)
+```
+
+## Worked example
+
+This example uses a live HyperCore sample captured on 2026-11-28 for the HYPE/USDC spot pair (`@107`, asset 10107) and the HYPE perp (index 159), and the illustrative default parameters from the [curation](/docs/curation#parameters) page: $f_{\text{base}}$ = 500 pips, $\alpha$ = 1.0, $\beta$ = 0.5, $\gamma$ = 0.005, $f_{\min}$ = 100 pips, $f_{\max}$ = 10,000 pips.
+
+| Read | Precompile | Raw value | Scale | Human value |
+|---|---|---|---|---|
+| Best bid | `0x80e` | 62,844,000 | $10^6$ | 62.844 |
+| Best ask | `0x80e` | 62,845,000 | $10^6$ | 62.845 |
+| Perp oracle | `0x807` | 628,535 | $10^4$ | 62.8535 |
+
+**Reference price and spread.**
+
+$$
+\begin{aligned}
+P &= (62.844 + 62.845)\,/\,2 = 62.8445 \\
+s &= 0.001\,/\,62.8445 \approx 15.9 \text{ pips} \approx 0.16 \text{ bp}
+\end{aligned}
+$$
+
+The contract floors the spread to 15 pips.
+
+**Basis.** $\lvert 62.8445 - 62.8535 \rvert / 62.8445 \approx 143$ pips, or about 1.43 bp. That is well under a 50 bp `basisCap`, so the book is not dislocated.
+
+**Calm market.** If the pool sits at the reference price ($g = 0$) and the vault is on target ($k = 0$):
+
+| Term | Value (pips) |
+|---|---|
+| $f_{\text{base}}$ | 500 |
+| $\alpha\,t$ | 0 |
+| $\beta\,s/2$ = 500,000 × 15 / 2,000,000 = 3.75, truncated | 3 |
+| $\gamma\,i$ | 0 |
+| **Fee** | **503 pips, about 5.03 bp** |
+
+At this spread the book adds almost nothing, and the swap pays close to the base fee.
+
+**Stale pool and a skewed vault.** The next two cases keep the same book but use **hypothetical** inputs chosen for illustration, not measurements: the pool prices HYPE 0.30% above the book ($g$ = +3,000 pips), and the vault is 10% long HYPE against its target ($k$ = +100,000).
+
+| Term (pips) | Trader sells HYPE to the pool ($d = +1$) | Trader buys HYPE from the pool ($d = -1$) |
+|---|---|---|
+| $f_{\text{base}}$ | 500 | 500 |
+| $\alpha\,t$ | 1.0 × 3,000 = 3,000 | 0 (the trade moves the pool toward the book) |
+| $\beta\,s/2$ | 3 | 3 |
+| $\gamma\,i$ | 0.005 × 100,000 = +500 | 0.005 × (−100,000) = −500 |
+| Before clamp | 4,003 | 3 |
+| **Fee** | **4,003 pips, about 40 bp** | **100 pips (the floor), 1 bp** |
+| Regime | `REBALANCING` ($\lvert k \rvert$ = 10% > 5% soft band) | `REBALANCING` |
+
+The trader selling HYPE into an overpriced pool pays for the stale price and for adding to a position the vault already holds too much of. The trader buying HYPE takes the opposite side: they move the pool toward the book and reduce the vault's excess HYPE, so they pay the floor.
+
+## Recompute a fee yourself
+
+Every input the formula needs is public:
+
+1. Take a `SwapPriced` event from the hook. It carries the direction, the fee, `gapPips`, `spreadPips`, `skewPips`, the regime, and the raw `bid` and `ask`.
+2. Read the active parameters from `hookParams()` and the fallback fee from `fallbackFee()` at that block.
+3. Recompute with the steps above, or with `computeFee` from `@counterbook/sdk`.
+4. Compare with the `fee` field of the PoolManager's `Swap` event in the same transaction.
+
+See [listen to events](/docs/integrate#listen-to-events) for code.

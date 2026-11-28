@@ -1,0 +1,57 @@
+---
+title: Security
+description: The invariants the tests enforce, the threat model, and what v0 deliberately does not do.
+---
+
+Counterbook's v0 contracts are **unaudited**. An external audit comes before the vault takes outside deposits. <Planned />
+
+## Invariants
+
+These properties are enforced by unit, fuzz and invariant tests in `contracts/test`.
+
+| Id | Invariant |
+|---|---|
+| I1 | `beforeSwap` never reverts because of a HyperCore read: covers an empty return, a revert, all forwarded gas burned, and a zero value. |
+| I2 | Every `beforeSwap` return has `OVERRIDE_FEE_FLAG` set, and `fee` ≤ `maxFee` ≤ `maxFeeCap`. |
+| I3 | Only the vault can add liquidity to the pool. |
+| I4 | No function lets the curator, or anyone else, move vault assets to an arbitrary address. |
+| I5 | The CoreAgent only encodes actions 1, 11 and 6, within their constraints. Fuzzed over all inputs. |
+| I6 | Deposit, redeem, recenter and crystallize revert whenever a guard fails: reads, gap, basis, in transit. |
+| I7 | NAV is conserved across deposit and redeem: rounding moves the price per share by at most 1 wei per share. |
+| I8 | Within one block, at most one order dispatch per side. |
+
+## Threat model
+
+| Threat | Mitigation |
+|---|---|
+| Manipulating the pool in the same block, then depositing or redeeming | NAV uses the HyperCore reference price, which EVM transactions cannot move within a block, and vault actions require the pool price to be within `gapTolerance` of it |
+| Manipulating the HyperCore spot book to move the reference price | The mandate requires a perp: the basis check against the perp oracle trips `DISLOCATED`. Orders are priced relative to the reference and bounded by `maxOrderDeviation`. |
+| Stale or failed reads | Fallback fee on swaps; vault actions revert |
+| Starving the reads of gas to force the fallback fee | `beforeSwap` requires 100,000 gas up front; each read gets a fixed 30,000 |
+| Adverse selection on delayed maker orders | Passive offset behind the touch, TTL cancel, reprice cancel, size cap, IOC past the hard band as the escape hatch |
+| Silent order rejection | Accounting reads balances, not order status; the loop is idempotent |
+| Rate-limit exhaustion on HyperCore | Cooldown with an immutable floor, threshold dispatch, cancel before place |
+| Curator misconfiguration | Immutable bounds, a parameter delay, and every depositor can exit during it |
+| Curator theft | No curator function moves funds; the CoreAgent cannot transfer to arbitrary addresses or add an API wallet |
+| Precompile gas griefing | `READ_GAS` cap per read; the fast loop is skipped when `gasleft()` is below `minGasForLoop`; stipends on every external call in the loop |
+| CoreAgent not yet a HyperCore user | `0x810` check; the loop skips without reverting |
+| Bridging in flight | NAV counts in-transit amounts, and NAV-priced vault actions are locked until they settle |
+| Share inflation on the initial deposit | Dead shares minted on the initial deposit |
+| Reentrancy | PoolManager lock, plus `nonReentrant` on vault entry points |
+| Licence | Uniswap's PoolManager is under the Business Source License. Mainnet uses Uniswap's listed deployment on 999; a self-deployed PoolManager is used on testnet only. |
+
+## Limits
+
+What v0 does not do, by design or for now:
+
+- **One pair and one curator per deployment.** A vault factory and multiple curators are <Planned />.
+- **No instant full-value redemption.** The book-leg share of a redemption is an asynchronous claim, paid after the next sweep settles.
+- **Blocked while transfers are in flight.** Deposits, redemptions, recentering and crystallisation revert while a sweep is in transit, or while HyperCore reads fail or a guard is tripped.
+- **No visibility into fills.** CoreWriter actions execute a few seconds later and return nothing to the EVM. The vault infers outcomes from balances, so a rebalance can lag.
+- **Orders may not fill.** Maker orders can rest unfilled or be rejected; urgent IOC orders pay the taker fee.
+- **Fees recapture part of the arbitrage value, not all of it.** A dynamic fee raises the bar for arbitrage against a stale pool; it does not remove loss-versus-rebalancing.
+- **Perp-listed assets only.** The basis check needs a perp oracle, which excludes thin spot-only tokens.
+- **No lending of idle float.** HyperCore's borrow and lend action is not reachable in v0. <Planned />
+- **No Elysium support.** An adapter is <Planned />.
+- **No bounties.** Maintenance calls are permissionless but unpaid in v0. <Planned />
+- **Not affiliated** with Uniswap Labs or Hyperliquid.

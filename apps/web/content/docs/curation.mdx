@@ -1,0 +1,121 @@
+---
+title: Curation
+description: What the curator can and cannot do, the parameters and their immutable bounds, the change delay, and the performance fee measured against holding the assets.
+---
+
+Each vault runs one **mandate**: a pair, a curator and a set of parameters. The curator tunes the strategy inside bounds fixed at deployment and is paid only for outperforming a simple hold of the assets. Every power the curator has is bounded, delayed and visible on-chain.
+
+## Roles
+
+| Role | Can | Cannot |
+|---|---|---|
+| Curator (one address, for example a Safe multisig) | Propose parameters inside the bounds. Pause new deposits. | Move funds, change the HyperCore account, pause redemptions or claims, exceed a bound, skip the delay |
+| Protocol | Receive its share of the performance fee, at a rate fixed at deployment | Anything else. There are no admin functions. |
+| Anyone | Swap, deposit, redeem, claim, and call `poke`, `sweep`, `recenter`, `crystallize`, `activateParams` | |
+
+## Parameters
+
+The curator controls the fields of `Params`. The defaults below are the illustrative HYPE/USDC values from the v0 design, not a live configuration; a deployed vault's values are whatever `params()` returns, and the hook's copy is `hookParams()`. The last column is what `ParamsLib.validate` enforces on every proposal.
+
+| Field | Unit | Meaning | Design default | Enforced on proposal |
+|---|---|---|---|---|
+| `baseFee` | pips | $f_{\text{base}}$ | 500 (5 bp) | between `minFee` and `maxFee` |
+| `minFee` | pips | $f_{\min}$, the fee floor | 100 (1 bp) | at most `maxFee` |
+| `maxFee` | pips | $f_{\max}$, the fee ceiling and the `DISLOCATED` fee | 10,000 (100 bp) | at most `maxFeeCap` |
+| `alpha` | mult | Weight on the toxic gap | 1,000,000 (1.0) | at most `maxAlpha` |
+| `beta` | mult | Weight on the half-spread | 500,000 (0.5) | at most `maxBeta` |
+| `gamma` | mult | Weight on the skew. With 0.005, a 20% skew moves the fee by 10 bp. | 5,000 (0.005) | at most `maxGamma` |
+| `targetWeight` | frac | $w^{*}$, HYPE's target share of NAV | 500,000 (50%) | 20% to 80% |
+| `rangeHalfWidth` | frac | $w$, position half-width around the reference price | 40,000 (4%) | 0.5% to 50% |
+| `softBand` | frac | Skew where maker rebalancing starts | 50,000 (5%) | above zero, at most `hardBand` |
+| `hardBand` | frac | Skew where IOC rebalancing starts | 150,000 (15%) | at most 30% |
+| `coreFloatTarget` | frac | $\varphi^{*}$, share of NAV kept on HyperCore | 200,000 (20%) | at most `maxCoreFloat` |
+| `maxOrderFraction` | frac | Largest single order, as a share of NAV | 20,000 (2%) | above zero, at most `Bounds.maxOrderFraction` |
+| `offsetTicks` | ticks | How far behind the touch a maker order rests | 2 | at most 1,000 |
+| `ttlBlocks` | blocks | Cancel a resting order after this many blocks | 30 | above zero |
+| `cooldownBlocks` | blocks | Minimum gap between order dispatches | 10 | at least `minCooldownBlocks` |
+| `basisCap` | pips | Basis above which the regime is `DISLOCATED` | 5,000 (50 bp) | above zero, at most 100% |
+| `spreadCap` | pips | Spread above which the regime is `DISLOCATED` | 3,000 (30 bp) | above zero, at most 100% |
+| `gapCap` | pips | Toxic gap above which the regime is `DISLOCATED` | 20,000 (200 bp) | above zero, at most 100% |
+
+HyperEVM testnet books are thin, so testnet deployments use wider caps than these.
+
+## Bounds
+
+`Bounds` is fixed at deployment and readable through `bounds()`. Every proposal is checked against it, and `ParamsLib.validateBounds` checks the bounds themselves against hard limits written into the code.
+
+| Field | Unit | Meaning | Design default | Code limit |
+|---|---|---|---|---|
+| `maxFeeCap` | pips | Absolute ceiling for `maxFee` | 50,000 (500 bp) | above zero, at most 10% |
+| `fallbackFee` | pips | Fee when a HyperCore read fails | 3,000 (30 bp) | at most `maxFeeCap` |
+| `maxAlpha` | mult | Ceiling for `alpha` | 1,500,000 (1.5) | at most 10.0 |
+| `maxBeta` | mult | Ceiling for `beta` | 2,000,000 (2.0) | at most 10.0 |
+| `maxGamma` | mult | Ceiling for `gamma` | 20,000 (0.02) | at most 1.0 |
+| `maxCoreFloat` | frac | Ceiling for `coreFloatTarget` | 400,000 (40%) | at most 50% |
+| `maxOrderFraction` | frac | Ceiling for `Params.maxOrderFraction` | 50,000 (5%) | above zero, at most 10% |
+| `minCooldownBlocks` | blocks | Floor for `cooldownBlocks`; protects the rate-limit budget | 5 | above zero |
+| `maxPerfFee` | frac | Ceiling for curator plus protocol performance fee | 200,000 (20%) | at most 20% |
+| `curatorPerfFee` | frac | Curator share of outperformance | 100,000 (10%) | curator plus protocol at most `maxPerfFee` |
+| `protocolPerfFee` | frac | Protocol share of outperformance | 50,000 (5%) | at most 5% |
+| `paramDelayBlocks` | blocks | Wait between proposing and activating parameters | 86,400 small blocks, about 24 hours | set at deployment |
+| `crystallizeEveryBlocks` | blocks | Minimum gap between performance-fee crystallisations | set at deployment | set at deployment |
+
+Demonstration deployments may use a short parameter delay, set at deployment and visible in `bounds()`.
+
+## Changing parameters
+
+```mermaid
+sequenceDiagram
+  accTitle: Parameter change flow
+  accDescr: The curator proposes parameters, which emits ParamsProposed with the activation block. During the delay depositors can redeem. After the delay anyone activates them, which emits ParamsActivated, and the hook copies the new parameters.
+  participant C as Curator
+  participant V as Vault
+  participant D as Depositors
+  participant X as Anyone
+  participant H as Hook
+  C->>V: proposeParams(p)
+  V-->>D: ParamsProposed(hash, activatesAt)
+  Note over D: paramDelayBlocks: anyone who disagrees can redeem
+  X->>V: activateParams()
+  V-->>X: ParamsActivated(hash)
+  V->>H: syncParams()
+```
+
+1. The curator calls `proposeParams(p)`. The vault checks `p` against `Bounds` and emits `ParamsProposed(paramsHash, activatesAt)`. `pendingParams()` shows the proposal.
+2. During `paramDelayBlocks`, every depositor can see the change and redeem if they disagree. This is the v0 answer to strategy migration: the change is public, and everyone can opt out.
+3. After the delay, anyone calls `activateParams()`. The vault emits `ParamsActivated(paramsHash)` and the hook copies the new values.
+
+The curator's other switch is `setDepositsPaused(bool)`, which emits `DepositsPausedSet(paused)`. It stops new deposits only.
+
+## Performance fee against HODL
+
+The curator is paid only for beating a simple hold of the assets at the target weights. The benchmark is a **HODL basket per share**, recorded at each crystallisation:
+
+$$
+b = \frac{w^{*} \cdot \text{PPS}}{P}, \qquad q = (1 - w^{*}) \cdot \text{PPS}
+$$
+
+$b$ is HYPE per share and $q$ is USDC per share, so at that moment the basket is worth exactly one share. Later, with $\text{PPS}_t = \text{NAV}_t / \text{supply}$ and reference price $P_t$, the benchmark is what the basket would be worth now:
+
+$$
+B_t = b \cdot P_t + q
+$$
+
+When `crystallize()` is called:
+
+$$
+\begin{aligned}
+&\text{if } \text{PPS}_t > B_t: \\
+&\quad F = \text{perf} \cdot (\text{PPS}_t - B_t) \cdot \text{supply} \\
+&\quad \text{feeShares} = \frac{F \cdot \text{supply}}{\text{NAV} - F}
+\end{aligned}
+$$
+
+- `perf` is `curatorPerfFee + protocolPerfFee`. The fee shares are minted to the curator and the protocol fee recipient in that ratio.
+- Minting $\text{feeShares}$ dilutes holders by exactly $F$: solving $\frac{\text{feeShares}}{\text{supply} + \text{feeShares}} \cdot \text{NAV} = F$ gives the expression above.
+- After a fee, the basket resets to the current PPS and price.
+- If $\text{PPS}_t \le B_t$, there is no fee and the basket stays where it was. The curator has to make up the shortfall before earning again. The basket therefore acts as a high-water mark measured against holding, not against zero.
+
+Every input is chain state: NAV from both venues and $P$ from HyperCore. Any depositor can recompute the curator's fee from `Crystallized(feeShares, ppsX18, benchmarkX18)`, `hodlBasket()` and `pricePerShare()`.
+
+**Illustration, with hypothetical numbers.** At a reset, PPS is 100 USDC, $P$ is 60 and $w^{*}$ is 50%. The basket is $b$ = 0.8333 HYPE and $q$ = 50 USDC per share. Later $P$ is 66 and PPS is 106. The benchmark is $0.8333 \times 66 + 50 = 105$, so the vault beat holding by 1 USDC per share. At a 15% total rate the fee is 0.15 USDC per share, paid by minting new shares. Had PPS been 104, below the benchmark, no fee would accrue even though PPS rose.

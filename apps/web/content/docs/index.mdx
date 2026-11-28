@@ -1,0 +1,61 @@
+---
+title: Introduction
+description: Curated Uniswap v4 liquidity that rebalances as a maker on Hyperliquid's order book.
+---
+
+Counterbook is a liquidity vault for one trading pair on HyperEVM (chain 999). It holds a single inventory across two venues, prices every swap from Hyperliquid's order book in the same block, and corrects its exposure by placing maker orders on that book.
+
+<OneInventory />
+
+## What it is
+
+A Counterbook vault provides liquidity for one pair. The v0 mandate is HYPE/USDC. The vault's inventory sits in two places at once:
+
+- **Pool leg.** A concentrated Uniswap v4 position owned by the vault. It serves atomic, composable EVM flow: routers, aggregators, liquidators and other contracts.
+- **Book leg.** A float of both assets in the vault's own HyperCore account. It corrects the vault's net exposure by posting maker orders on HyperCore's spot order book through CoreWriter.
+
+A Uniswap v4 hook sets the fee of every swap from HyperCore state read in the same block. On top of a base fee it adds three terms: how far the pool price has drifted from the order book, how wide the book is, and whether the trade pushes the vault further from its target mix. See the [fee model](/docs/fee-model).
+
+The vault computes its net asset value (NAV) on-chain from both legs. A curator sets strategy parameters inside bounds fixed at deployment, and is paid a performance fee only on outperformance against holding the assets. Anyone can recompute that fee from chain state. See [curation](/docs/curation).
+
+## Who it is for
+
+| You are | What Counterbook gives you | Start with |
+|---|---|---|
+| A depositor holding HYPE or USDC | A position that is priced from the book and rebalanced as a maker, with NAV and the curator's fee computed on-chain | [Vault](/docs/vault) |
+| A curator | A Uniswap v4 mandate with Hyperliquid's book as the rebalancing venue, and a performance fee enforced by code | [Curation](/docs/curation) |
+| A router, aggregator or liquidator | A standard v4 dynamic-fee pool on Uniswap's PoolManager, quoted like any other hook pool | [Integrate](/docs/integrate) |
+| An auditor or reviewer | Interfaces, invariants, a threat model and the HyperCore details the contracts rely on | [Contracts](/docs/contracts), [Security](/docs/security) |
+
+## Why HyperEVM
+
+On Hyperliquid the order book is chain state. A HyperEVM contract can read the HyperCore book inside a swap through read precompiles, and can send orders to it through the CoreWriter system contract. Counterbook uses both: the book prices the pool, and the book is where the vault rebalances. Fixing exposure on the deepest venue means the vault never swaps through its own pool, or any other AMM, to rebalance.
+
+## What it is not
+
+- **Not a DEX or an order-book frontend.** Swaps go through Uniswap's PoolManager. Orders go to HyperCore's own book.
+- **Not a perp hedger.** The book leg trades spot only, so there is no margin, funding or liquidation.
+- **Not a bot with an off-chain key.** The vault's HyperCore account can send only three kinds of action, and has no way to add an API wallet. See [whitelisted actions](/docs/hypercore#whitelisted-actions).
+- **Not an official Uniswap or Hyperliquid product.** Counterbook is built on Uniswap v4 and uses Hyperliquid's HyperCore. It is not affiliated with either.
+- **Not without risk.** Providing liquidity can lose value against holding the assets, maker orders may not fill, and the v0 contracts are unaudited. See [limits](/docs/security#limits).
+
+## Scope
+
+The docs use two scope tags. **v0** is the initial release. Anything marked <Planned /> is designed but not built.
+
+| Capability | Scope |
+|---|---|
+| Swap pricing from the in-block HyperCore book (gap, spread, inventory skew) | v0 |
+| One vault, one pair (HYPE/USDC), one curator per deployment | v0 |
+| NAV across both legs, computed on-chain | v0 |
+| Maker rebalancing on HyperCore spot, IOC past the hard band | v0 |
+| Asynchronous claim for the book-leg share of a redemption | v0 |
+| Performance fee against HODL with a high-water mark | v0 |
+| Vault factory and multiple curators | <Planned /> |
+| Lending idle HyperCore float | <Planned /> |
+| Bounties for permissionless maintenance calls | <Planned /> |
+| Elysium adapter | <Planned /> |
+| Aggregator integrations | <Planned /> |
+| External audit before outside deposits | <Planned /> |
+
+Deployment status for testnet and mainnet is on the [contracts](/docs/contracts#addresses) page.

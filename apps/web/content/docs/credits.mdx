@@ -1,0 +1,28 @@
+---
+title: Credits
+description: The work Counterbook builds on, and what it borrows from each.
+---
+
+Counterbook is built on open-source work and on ideas other teams published before it.
+
+## Built on
+
+| Project | What Counterbook uses |
+|---|---|
+| [Uniswap v4](https://github.com/Uniswap/v4-core) | The PoolManager, hooks, dynamic fees, `StateLibrary`, `LiquidityAmounts`, the V4Quoter and `HookMiner` from [v4-periphery](https://github.com/Uniswap/v4-periphery). Mainnet uses Uniswap's own PoolManager deployment on HyperEVM. |
+| [OpenZeppelin uniswap-hooks](https://github.com/OpenZeppelin/uniswap-hooks) | `BaseHook`, the audited base contract the Counterbook hook extends |
+| [hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib) | Reference for precompile layouts, CoreWriter encodings and the bridging pattern (EVM to HyperCore through `0x2222…2222` and the CoreDepositWallet), and its `CoreSimulatorLib` for fork tests. Counterbook's own readers are non-reverting rewrites for the swap path. |
+| [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs) | HyperEVM, HyperCore, the read precompiles and CoreWriter, as documented by Hyperliquid |
+
+## Ideas and prior art
+
+| Project | What came from it |
+|---|---|
+| [Aven](https://github.com/SATISH-JALAN/Aven) | The idea of a Uniswap v4 fee set from in-block HyperCore prices, and of charging the gap between the pool and the book. Counterbook's gap term follows Aven; the spread and inventory-skew terms and the spot BBO reference are additions. The off-chain fee verifier follows the same pattern. |
+| [Bunni v2](https://github.com/Bunniapp/bunni-v2) | Design reference for a Uniswap v4 hook that manages liquidity on behalf of a vault |
+| [lambda](https://github.com/SkyYap/lambda-protocol) and [coldcascade](https://github.com/reymom/coldcascade) | Earlier CoreWriter inventory management, with perp hedges and IOC taker orders. Counterbook uses spot maker orders instead. |
+| Avellaneda and Stoikov, "High-frequency trading in a limit order book" (2008) | The inventory-skew idea behind the fee's inventory term |
+
+## These docs
+
+Built with [Fumadocs](https://fumadocs.dev), with [KaTeX](https://katex.org) for formulas and [Mermaid](https://mermaid.js.org) for diagrams.

@@ -1,0 +1,117 @@
+---
+title: Vault
+description: Deposit, redeem and claim; how NAV is computed across both legs; and the guards on every action.
+---
+
+The vault is an ERC-20 share token. It owns the Uniswap v4 position, holds idle tokens on HyperEVM, controls the CoreAgent's HyperCore float, and computes NAV across all of it. `token0` is native HYPE (`address(0)` in the pool key, sent as `msg.value`); `token1` is USDC, with 6 decimals.
+
+<Callout title="Source of truth">
+This page follows `contracts/src/CounterbookVault.sol` and its published interface, `ICounterbookVault.sol`. Function names and events here match them.
+</Callout>
+
+## Deposit
+
+```solidity
+function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares, address to)
+    external payable returns (uint256 shares, uint256 used0, uint256 used1);
+function previewDeposit(uint256 amount0, uint256 amount1) external view returns (uint256 shares);
+```
+
+- Send HYPE as `msg.value`, which must equal `amount0Max`, and approve USDC for `amount1Max`. Any mix of the two tokens is accepted. `used0` is the HYPE sent; `used1` is the USDC the vault actually received.
+- Shares are priced at NAV:
+
+$$
+\text{shares} = \frac{(P \cdot x + y) \cdot \text{supply}}{\text{NAV}}
+$$
+
+  where $x$ and $y$ are the HYPE and USDC deposited and $P$ is the HyperCore reference price.
+- On the initial deposit the vault mints 10<sup>12</sup> share units to `0x…dEaD` and requires the deposit to be worth at least 0.001 USDC. Shares start at one USDC each. This protects later depositors against share-inflation attacks.
+- Deposited tokens join the vault's idle EVM balance and count in NAV straight away. `recenter()` puts idle balances into the position.
+- `minShares` protects you against the price moving between signing and inclusion. The call reverts if it would mint fewer.
+
+Emits `Deposited(sender, to, amount0, amount1, shares, navQuote)`.
+
+## Redeem
+
+```solidity
+function redeem(uint256 shares, uint256 min0, uint256 min1, address to)
+    external returns (uint256 out0, uint256 out1, uint256 claim0, uint256 claim1);
+```
+
+Redeeming `shares` out of `supply` gives you the fraction $f = \text{shares} / \text{supply}$ of the vault, in two parts:
+
+| Part | What you get | When |
+|---|---|---|
+| EVM legs | $f$ of the v4 position (removed from the pool) plus $f$ of idle EVM balances | Immediately, in `out0` and `out1` |
+| Book leg | A claim on $f$ of the HyperCore float | Later, through `claim()` |
+
+The book-leg share cannot leave HyperCore inside your transaction, because HyperCore to HyperEVM transfers settle in a later block. The vault reserves it out of NAV (`claims0`, `claims1`), so it stops earning or losing with the vault, and the next `sweep()` brings it to HyperEVM. This is asynchronous redemption in the style of ERC-7540, for the HyperCore leg only.
+
+`min0` and `min1` apply to the immediate amounts. Emits `Redeemed(owner, to, shares, out0, out1, claim0, claim1)`.
+
+## Claim
+
+```solidity
+function claimOf(address owner) external view returns (uint256 amount0, uint256 amount1, bool ready);
+function claim(address to) external returns (uint256 amount0, uint256 amount1);
+```
+
+`claimOf` shows your reserved amounts and whether the vault's EVM balances, including tokens credited to the CoreAgent, now cover them. Once `ready` is true, `claim` pays the whole claim to `to` and emits `Claimed(owner, to, amount0, amount1)`; before that it reverts with `ClaimNotReady`. Anyone can call `sweep()` to bring reserved amounts across.
+
+## NAV
+
+The vault values everything at the HyperCore reference price $P$, the BBO mid read in the current block:
+
+$$
+\begin{aligned}
+X &= x_{\text{pos}}(P) + x_{\text{evm}} + x_{\text{core}} + x_{\text{transit}} \\
+Y &= y_{\text{pos}}(P) + y_{\text{evm}} + y_{\text{core}} + y_{\text{transit}} \\
+\text{NAV} &= P \cdot X + Y - \text{claims}
+\end{aligned}
+$$
+
+$X$ is the vault's HYPE and $Y$ its USDC, each summed over the four places they can be.
+
+- $x_{\text{pos}}(P)$ and $y_{\text{pos}}(P)$ are the position's token amounts **at the reference price**, computed with Uniswap's `SqrtPriceMath` at the reference `sqrtPriceX96`. The pool's own price is never used, so a swap in the same block cannot move NAV. Fees the position has earned but not yet collected are included.
+- $x_{\text{core}}$ and $y_{\text{core}}$ are the CoreAgent's HyperCore spot totals from precompile `0x801`. The total includes `hold`, the funds resting in orders.
+- $x_{\text{transit}}$ and $y_{\text{transit}}$ are bridge transfers in flight.
+- The reference price is HyperCore state, fixed when the EVM block is built. No EVM transaction can move it within a block; moving it means trading on HyperCore's book.
+
+`nav()` returns the whole breakdown as a `Nav` struct:
+
+| Field | Meaning | Unit |
+|---|---|---|
+| `ok` | False if a read failed or a guard (basis, spread) is violated | |
+| `priceX18` | Reference mid, USDC per HYPE | X18 |
+| `amount0`, `amount1` | Total HYPE and USDC across all legs | token base units |
+| `pool0`, `pool1` | In the v4 position, valued at the reference price | token base units |
+| `evm0`, `evm1` | Idle on HyperEVM (vault and agent) | token base units |
+| `core0`, `core1` | HyperCore spot totals, converted to EVM decimals | token base units |
+| `coreHold0`, `coreHold1` | Part of `core0`/`core1` resting in orders | token base units |
+| `transit0`, `transit1` | Bridging in flight | token base units |
+| `claims0`, `claims1` | Reserved for redemptions, excluded from `navQuote` | token base units |
+| `navQuote` | NAV in USDC base units | USDC, 6 decimals |
+| `skew` | Signed skew; positive is long HYPE against `targetWeight` | frac |
+
+`pricePerShare()` returns USDC base units per 1e18 shares.
+
+## Guards
+
+NAV-priced actions only run when the inputs they are priced with can be trusted.
+
+| Guard | Why | Deposit | Redeem | Recenter | Crystallize |
+|---|---|---|---|---|---|
+| HyperCore reads succeeded | No fallback or stale price | Yes | Yes | Yes | Yes |
+| Pool price within `gapTolerance` of the reference | Blocks same-block pool manipulation | Yes | Yes | Yes | Yes |
+| Basis within `basisCap` | The spot book agrees with the perp oracle | Yes | Yes | Yes | Yes |
+| Spread within `spreadCap` | The book is not too wide to price against | Yes | Yes | Yes | Yes |
+| No sweep in the last `transitBlocks` | Transfers have had time to settle | Yes | Yes | Yes | Yes |
+| Deposits not paused | The curator's only switch | Yes | | | |
+| `recenterCooldownBlocks` since the last recenter, once a position exists | Limits churn | | | Yes | |
+| `crystallizeEveryBlocks` since the last fee | Limits fee frequency | | | | Yes |
+
+Vault entry points are also `nonReentrant`, on top of the PoolManager's own lock. The curator can pause **new deposits** but cannot pause redemptions or claims.
+
+## Maintenance calls
+
+`recenter()`, `sweep()`, `crystallize()` and the hook's `poke()` are permissionless and guarded. Anyone can keep the vault in shape, and there is no privileged keeper. Small bounties for these calls are <Planned />.

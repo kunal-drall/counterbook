@@ -1,0 +1,21 @@
+{
+  "title": "Counterbook",
+  "pages": [
+    "index",
+    "---Protocol---",
+    "how-it-works",
+    "fee-model",
+    "rebalancing",
+    "vault",
+    "curation",
+    "---Build---",
+    "integrate",
+    "contracts",
+    "hypercore",
+    "---Operate---",
+    "security",
+    "runbook",
+    "---Project---",
+    "credits"
+  ]
+}
