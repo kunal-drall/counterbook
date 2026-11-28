@@ -35,7 +35,8 @@ library Whitelist {
             if (payload.length != 6 * 32) return false;
             (address dest, address sub, uint32 srcDex, uint32 dstDex, uint64 token,) =
                 abi.decode(payload, (address, address, uint32, uint32, uint64, uint64));
-            bool route = (dest == HYPE_SYSTEM && token == r.tokenBase) || (dest == r.quoteSystem && token == r.tokenQuote);
+            bool route = (dest == HYPE_SYSTEM && token == r.tokenBase)
+                || (dest == r.quoteSystem && token == r.tokenQuote);
             return route && sub == address(0) && srcDex == type(uint32).max && dstDex == type(uint32).max;
         }
         return false;

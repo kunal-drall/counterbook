@@ -58,7 +58,9 @@ contract FeeMathTest is Test {
             DeployConfig.mainnetParams(),
             3_000,
             FeeMath.Market(2, 18, 6),
-            FeeMath.Inputs(true, BID, ASK, ORACLE, FeeMath.refSqrtPriceX96(62_844_500, 2, 18, 6), true, 0, false)
+            FeeMath.Inputs(
+                true, BID, ASK, ORACLE, FeeMath.refSqrtPriceX96(62_844_500, 2, 18, 6), true, 0, false
+            )
         );
         assertEq(r.regime, Regime.CALM);
         assertEq(r.gapPips, 0);
@@ -71,7 +73,19 @@ contract FeeMathTest is Test {
         // bbo(11035) = 155_140_000 / 176_510_000, oraclePx(135) = 1_658_200 (testnet, 2026-11-28)
         Params memory p = DeployConfig.testnetParams();
         FeeMath.Result memory r = FeeMath.quote(
-            p, 3_000, FeeMath.Market(2, 18, 6), FeeMath.Inputs(true, 155_140_000, 176_510_000, 1_658_200, FeeMath.refSqrtPriceX96(165_825_000, 2, 18, 6), true, 0, false)
+            p,
+            3_000,
+            FeeMath.Market(2, 18, 6),
+            FeeMath.Inputs(
+                true,
+                155_140_000,
+                176_510_000,
+                1_658_200,
+                FeeMath.refSqrtPriceX96(165_825_000, 2, 18, 6),
+                true,
+                0,
+                false
+            )
         );
         assertEq(r.spreadPips, 128_870);
         assertEq(r.regime, Regime.CALM);
@@ -80,7 +94,16 @@ contract FeeMathTest is Test {
             DeployConfig.mainnetParams(),
             3_000,
             FeeMath.Market(2, 18, 6),
-            FeeMath.Inputs(true, 155_140_000, 176_510_000, 1_658_200, FeeMath.refSqrtPriceX96(165_825_000, 2, 18, 6), true, 0, false)
+            FeeMath.Inputs(
+                true,
+                155_140_000,
+                176_510_000,
+                1_658_200,
+                FeeMath.refSqrtPriceX96(165_825_000, 2, 18, 6),
+                true,
+                0,
+                false
+            )
         );
         assertEq(r.regime, Regime.DISLOCATED);
         assertEq(r.fee, 10_000);
@@ -93,7 +116,8 @@ contract FeeMathTest is Test {
         assertGt(n, 30);
         for (uint256 i = 0; i < n; i++) {
             string memory k = string.concat(".cases[", vm.toString(i), "]");
-            FeeMath.Result memory r = h.quote(_params(k), uint24(_u(k, ".fallbackFee")), _market(k), _inputs(k));
+            FeeMath.Result memory r =
+                h.quote(_params(k), uint24(_u(k, ".fallbackFee")), _market(k), _inputs(k));
             string memory e = string.concat(k, ".expected");
             string memory name = vm.parseJsonString(json, string.concat(k, ".name"));
             assertEq(r.fee, _u(e, ".fee"), name);
@@ -123,7 +147,10 @@ contract FeeMathTest is Test {
         for (uint256 i = 0; i < n; i++) {
             string memory k = string.concat(".refSqrtCases[", vm.toString(i), "]");
             uint160 s = FeeMath.refSqrtPriceX96(
-                _u(k, ".mid"), uint8(_u(k, ".szDecimalsBase")), uint8(_u(k, ".decimals0")), uint8(_u(k, ".decimals1"))
+                _u(k, ".mid"),
+                uint8(_u(k, ".szDecimalsBase")),
+                uint8(_u(k, ".decimals0")),
+                uint8(_u(k, ".decimals1"))
             );
             assertEq(s, _u(k, ".expected"));
         }
@@ -185,7 +212,10 @@ contract FeeMathTest is Test {
         sqrtP = uint160(bound(sqrtP, TickMath.MIN_SQRT_PRICE, TickMath.MAX_SQRT_PRICE - 1));
         skew = bound(skew, -1e6, 1e6);
         FeeMath.Result memory r = h.quote(
-            p, 3_000, FeeMath.Market(2, 18, 6), FeeMath.Inputs(readsOk, bid, ask, oraclePx, sqrtP, zeroForOne, skew, liveOrder)
+            p,
+            3_000,
+            FeeMath.Market(2, 18, 6),
+            FeeMath.Inputs(readsOk, bid, ask, oraclePx, sqrtP, zeroForOne, skew, liveOrder)
         );
         if (r.regime == Regime.FALLBACK) {
             assertEq(r.fee, 3_000);
@@ -212,8 +242,18 @@ contract FeeMathTest is Test {
         s2 = bound(s2, s1, 1e6);
         Params memory p = DeployConfig.mainnetParams();
         uint160 sq = FeeMath.refSqrtPriceX96(62_844_500, 2, 18, 6);
-        FeeMath.Result memory a = FeeMath.quote(p, 3_000, FeeMath.Market(2, 18, 6), FeeMath.Inputs(true, BID, ASK, ORACLE, sq, zeroForOne, s1, false));
-        FeeMath.Result memory b = FeeMath.quote(p, 3_000, FeeMath.Market(2, 18, 6), FeeMath.Inputs(true, BID, ASK, ORACLE, sq, zeroForOne, s2, false));
+        FeeMath.Result memory a = FeeMath.quote(
+            p,
+            3_000,
+            FeeMath.Market(2, 18, 6),
+            FeeMath.Inputs(true, BID, ASK, ORACLE, sq, zeroForOne, s1, false)
+        );
+        FeeMath.Result memory b = FeeMath.quote(
+            p,
+            3_000,
+            FeeMath.Market(2, 18, 6),
+            FeeMath.Inputs(true, BID, ASK, ORACLE, sq, zeroForOne, s2, false)
+        );
         if (zeroForOne) assertGe(b.fee, a.fee);
         else assertLe(b.fee, a.fee);
     }

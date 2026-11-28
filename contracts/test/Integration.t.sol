@@ -44,7 +44,9 @@ contract IntegrationTest is Fixture {
                 hook.hookParams(),
                 3_000,
                 FeeMath.Market(2, 18, 6),
-                FeeMath.Inputs(true, BID, ASK, ORACLE, _poolSqrt(), zeroForOne, skew, hook.liveOrder().cloid != 0)
+                FeeMath.Inputs(
+                    true, BID, ASK, ORACLE, _poolSqrt(), zeroForOne, skew, hook.liveOrder().cloid != 0
+                )
             );
             vm.recordLogs();
             _swap(zeroForOne, zeroForOne ? 5 ether : 300e6);
@@ -74,7 +76,11 @@ contract IntegrationTest is Fixture {
         (address sender,, bytes memory raw) = sim.coreWriter().actionAt(a0);
         assertEq(sender, address(agent));
         assertEq(raw, CoreActions.limitOrder(10_107, false, lo.limitPx, lo.sz, false, 1, lo.cloid));
-        assertTrue(Whitelist.allowed(Whitelist.Rules(10_107, 150, 0, 0x2000000000000000000000000000000000000000), raw));
+        assertTrue(
+            Whitelist.allowed(
+                Whitelist.Rules(10_107, 150, 0, 0x2000000000000000000000000000000000000000), raw
+            )
+        );
 
         // 7. delayed execution: the order rests 2 blocks later, then fills
         sim.process();
@@ -124,7 +130,11 @@ contract IntegrationTest is Fixture {
         for (uint256 i = 0; i < total; i++) {
             (address s,, bytes memory d) = sim.coreWriter().actionAt(i);
             assertEq(s, address(agent));
-            assertTrue(Whitelist.allowed(Whitelist.Rules(10_107, 150, 0, 0x2000000000000000000000000000000000000000), d));
+            assertTrue(
+                Whitelist.allowed(
+                    Whitelist.Rules(10_107, 150, 0, 0x2000000000000000000000000000000000000000), d
+                )
+            );
         }
     }
 }

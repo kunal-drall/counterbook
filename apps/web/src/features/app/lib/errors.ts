@@ -30,15 +30,35 @@ function firstLine(s: string): string {
   return (s.split("\n")[0] ?? s).trim();
 }
 
-/** Custom errors the vault is expected to revert with, translated to the guard the user hit. */
+/**
+ * Custom errors from CounterbookVault, VaultLib (linked), CounterbookHook and CoreAgent, matched by exact
+ * name (the SDK ABIs carry these errors so viem can decode them). Each says what happened and what to do.
+ */
+const REVERT_HINTS: Record<string, string> = {
+  DepositsArePaused: "Deposits are paused by the curator. Redemptions stay open.",
+  InTransit: "Funds are moving between HyperEVM and HyperCore. Try again once the transfer lands (usually a few blocks).",
+  ReadsFailed: "A HyperCore read failed in the contract. Try again next block.",
+  BasisTooWide: "The HyperCore spot price is too far from the perp oracle, so vault actions are paused. Try again when it settles.",
+  SpreadTooWide: "The HyperCore book spread is wider than the vault allows, so vault actions are paused. Try again when it narrows.",
+  GapTooWide: "The pool price is too far from the book. Try again after the next recenter or arbitrage.",
+  Slippage: "The result moved past your minimum. Raise slippage tolerance or try again.",
+  ClaimNotReady: "Your claim isn't ready yet. It becomes claimable after the next sweep brings the funds to HyperEVM.",
+  NoClaim: "This address has no claim to collect.",
+  DepositTooSmall: "The deposit is below the vault's minimum. Increase the amount.",
+  NativeAmountMismatch: "The HYPE sent doesn't match the amount entered. Enter the amount again.",
+  ZeroAmount: "Enter an amount greater than zero.",
+  ERC20InsufficientBalance: "Your balance is too low for this amount. Lower the amount.",
+  ERC20InsufficientAllowance: "The vault isn't approved to spend this much USDC. Approve and try again.",
+  NotCurator: "Only the curator can do this.",
+  NoPendingParams: "There is no pending parameter change.",
+  ParamsDelayNotElapsed: "The parameter change is still in its waiting period.",
+  InvalidParams: "Those parameters are outside the vault's fixed bounds.",
+  CrystallizeTooEarly: "The performance fee was settled recently. Try again later.",
+  RecenterCooldown: "The position was recentered recently. Try again after the cooldown.",
+  NothingToRecenter: "The position is already centred on the book.",
+  NothingToSweep: "The book leg is already within its target band; nothing to move.",
+};
+
 function revertHint(name: string): string {
-  const n = name.toLowerCase();
-  if (n.includes("paused")) return "Deposits are paused by the curator. Redemptions stay open.";
-  if (n.includes("transit")) return "Funds are moving between HyperEVM and HyperCore. Try again once the transfer lands (usually a few blocks).";
-  if (n.includes("dislocat") || n.includes("basis") || n.includes("spread")) return "The HyperCore book is dislocated from the perp oracle, so vault actions are paused. Try again when it settles.";
-  if (n.includes("gap") || n.includes("price")) return "The pool price is too far from the book. Try again after the next recenter or arbitrage.";
-  if (n.includes("slippage") || n.includes("minshares") || n.includes("minout") || n.includes("insufficient")) return "The result moved past your minimum. Raise slippage tolerance or try again.";
-  if (n.includes("readfail") || n.includes("read")) return "A HyperCore read failed in the contract. Try again next block.";
-  if (n.includes("notready") || n.includes("claim")) return "Your claim isn't ready yet. It becomes claimable after the next sweep brings the funds to HyperEVM.";
-  return `The vault rejected the transaction (${name}).`;
+  return REVERT_HINTS[name] ?? `The vault rejected the transaction (${name}).`;
 }

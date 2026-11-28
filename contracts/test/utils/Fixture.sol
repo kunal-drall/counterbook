@@ -18,7 +18,14 @@ import {CounterbookHook} from "../../src/CounterbookHook.sol";
 import {CounterbookVault} from "../../src/CounterbookVault.sol";
 import {CoreAgent} from "../../src/CoreAgent.sol";
 import {FeeMath} from "../../src/libraries/FeeMath.sol";
-import {Params, Bounds, Nav, MandateConfig, HookConfig, VaultConfig} from "../../src/interfaces/CounterbookTypes.sol";
+import {
+    Params,
+    Bounds,
+    Nav,
+    MandateConfig,
+    HookConfig,
+    VaultConfig
+} from "../../src/interfaces/CounterbookTypes.sol";
 import {DeployConfig} from "../../script/DeployConfig.sol";
 import {HyperCoreSim} from "./HyperCoreSim.sol";
 import {MockUSDC, MockCoreDepositWallet} from "./Mocks.sol";
@@ -36,7 +43,8 @@ abstract contract Fixture is Test {
     uint64 internal constant ORACLE = 628_535;
 
     uint160 internal constant HOOK_FLAGS = uint160(
-        Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG | Hooks.AFTER_SWAP_FLAG
+        Hooks.BEFORE_INITIALIZE_FLAG | Hooks.BEFORE_ADD_LIQUIDITY_FLAG | Hooks.BEFORE_SWAP_FLAG
+            | Hooks.AFTER_SWAP_FLAG
     );
 
     PoolManager internal manager;
@@ -105,7 +113,14 @@ abstract contract Fixture is Test {
         require(address(hook) == predicted, "fixture: hook address");
 
         vault = new CounterbookVault(
-            IPoolManager(address(manager)), address(hook), mandate, vc, bounds, params, "Counterbook HYPE/USDC", "cbHYPE"
+            IPoolManager(address(manager)),
+            address(hook),
+            mandate,
+            vc,
+            bounds,
+            params,
+            "Counterbook HYPE/USDC",
+            "cbHYPE"
         );
         agent = CoreAgent(payable(vault.coreAgent()));
         hook.wire(address(vault));

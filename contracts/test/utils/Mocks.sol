@@ -150,7 +150,11 @@ contract MockCoreWriter {
         return _actions.length;
     }
 
-    function actionAt(uint256 i) external view returns (address sender, uint64 blockNumber, bytes memory data) {
+    function actionAt(uint256 i)
+        external
+        view
+        returns (address sender, uint64 blockNumber, bytes memory data)
+    {
         Action storage a = _actions[i];
         return (a.sender, a.blockNumber, a.data);
     }

@@ -35,14 +35,17 @@ contract CoreActionsTest is Test {
         assertEq(uint8(a[2]), 0x00);
         assertEq(uint8(a[3]), 0x01);
         bytes memory expected = abi.encodePacked(
-            uint8(1), uint24(1), abi.encode(uint32(10107), true, uint64(6_284_500_000), uint64(1e8), false, uint8(1), uint128(0x1234))
+            uint8(1),
+            uint24(1),
+            abi.encode(
+                uint32(10107), true, uint64(6_284_500_000), uint64(1e8), false, uint8(1), uint128(0x1234)
+            )
         );
         assertEq(a, expected);
         // exact bytes for one order, written out by hand
         assertEq(
             a,
-            hex"01000001"
-            hex"000000000000000000000000000000000000000000000000000000000000277b" // asset 10107
+            hex"01000001" hex"000000000000000000000000000000000000000000000000000000000000277b" // asset 10107
             hex"0000000000000000000000000000000000000000000000000000000000000001" // isBuy
             hex"000000000000000000000000000000000000000000000000000000017695dc20" // limitPx 6_284_500_000
             hex"0000000000000000000000000000000000000000000000000000000005f5e100" // sz 1e8
@@ -61,7 +64,12 @@ contract CoreActionsTest is Test {
 
     function test_sendAssetLayout() public pure {
         bytes memory a = CoreActions.sendAsset(
-            0x2000000000000000000000000000000000000000, address(0), type(uint32).max, type(uint32).max, 0, 12_345e2
+            0x2000000000000000000000000000000000000000,
+            address(0),
+            type(uint32).max,
+            type(uint32).max,
+            0,
+            12_345e2
         );
         // hyper-evm-lib CoreWriterLib.sendAsset encoding
         assertEq(
@@ -83,9 +91,14 @@ contract CoreActionsTest is Test {
         assertEq(a.length, 4 + 6 * 32);
     }
 
-    function testFuzz_layout(uint32 asset, bool isBuy, uint64 px, uint64 sz, uint8 tif, uint128 cloid) public pure {
+    function testFuzz_layout(uint32 asset, bool isBuy, uint64 px, uint64 sz, uint8 tif, uint128 cloid)
+        public
+        pure
+    {
         bytes memory a = CoreActions.limitOrder(asset, isBuy, px, sz, false, tif, cloid);
-        assertEq(a, abi.encodePacked(uint8(1), uint24(1), abi.encode(asset, isBuy, px, sz, false, tif, cloid)));
+        assertEq(
+            a, abi.encodePacked(uint8(1), uint24(1), abi.encode(asset, isBuy, px, sz, false, tif, cloid))
+        );
     }
 }
 

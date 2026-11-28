@@ -94,7 +94,9 @@ contract HookTest is Fixture {
         usdc.approve(address(lp), type(uint256).max);
         vm.expectRevert();
         lp.modifyLiquidity{value: 10 ether}(
-            key, ModifyLiquidityParams({tickLower: -235_000, tickUpper: -234_000, liquidityDelta: 1e12, salt: 0}), ""
+            key,
+            ModifyLiquidityParams({tickLower: -235_000, tickUpper: -234_000, liquidityDelta: 1e12, salt: 0}),
+            ""
         );
     }
 
@@ -205,7 +207,8 @@ contract HookTest is Fixture {
     function test_beforeSwapReturnsOverrideFlag() public {
         _seed();
         vm.prank(address(manager));
-        (bytes4 sel, BeforeSwapDelta delta, uint24 fee) = hook.beforeSwap(address(this), key, SwapParams(true, -1e18, 0), "");
+        (bytes4 sel, BeforeSwapDelta delta, uint24 fee) =
+            hook.beforeSwap(address(this), key, SwapParams(true, -1e18, 0), "");
         assertEq(sel, IHooks.beforeSwap.selector);
         assertEq(BeforeSwapDelta.unwrap(delta), 0);
         assertTrue(fee & LPFeeLibrary.OVERRIDE_FEE_FLAG != 0);
@@ -244,7 +247,8 @@ contract HookTest is Fixture {
         assertEq(lo.limitPx, expectedPx);
         // size: 2% of NAV at the reference price, rounded down to 0.01 HYPE
         n = vault.nav();
-        uint256 expectedSz = PxRules.roundSzDown(FeeMath.value1X18(n.navQuote, 6) * 20_000 / 1e6 * 1e8 / n.priceX18, 2);
+        uint256 expectedSz =
+            PxRules.roundSzDown(FeeMath.value1X18(n.navQuote, 6) * 20_000 / 1e6 * 1e8 / n.priceX18, 2);
         assertApproxEqAbs(lo.sz, expectedSz, 1e6);
 
         assertEq(sim.coreWriter().count(), before + 1);
@@ -321,7 +325,11 @@ contract HookTest is Fixture {
         assertEq(hold, 0);
         // the hook never learns of the rejection directly; it infers it from hold == 0
         _roll(10);
-        sim.setMarket(uint64(uint256(BID) * 99 / 100), uint64(uint256(ASK) * 99 / 100), uint64(uint256(ORACLE) * 99 / 100));
+        sim.setMarket(
+            uint64(uint256(BID) * 99 / 100),
+            uint64(uint256(ASK) * 99 / 100),
+            uint64(uint256(ORACLE) * 99 / 100)
+        );
         vm.expectEmit(true, false, false, true, address(hook));
         emit ICounterbookHook.MakerOrderCancelled(lo.cloid, 3);
         hook.poke();
@@ -435,7 +443,11 @@ contract HookTest is Fixture {
         usdc.mint(address(this), 10e6);
         swapRouter.swap{gas: 600_000}(
             key,
-            SwapParams({zeroForOne: false, amountSpecified: -10e6, sqrtPriceLimitX96: 1461446703485210103287273052203988822378723970341}),
+            SwapParams({
+                zeroForOne: false,
+                amountSpecified: -10e6,
+                sqrtPriceLimitX96: 1461446703485210103287273052203988822378723970341
+            }),
             _settings(),
             ""
         );

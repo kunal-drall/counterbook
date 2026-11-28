@@ -79,7 +79,11 @@ contract CoreAgentTest is Fixture {
         assertEq(sender, address(agent));
         assertEq(
             data,
-            abi.encodePacked(uint8(1), uint24(1), abi.encode(uint32(10_107), false, PX_SELL, SZ, false, uint8(1), uint128(77)))
+            abi.encodePacked(
+                uint8(1),
+                uint24(1),
+                abi.encode(uint32(10_107), false, PX_SELL, SZ, false, uint8(1), uint128(77))
+            )
         );
         assertTrue(Whitelist.allowed(_rules(), data));
     }
@@ -186,7 +190,14 @@ contract CoreAgentTest is Fixture {
             abi.encodePacked(
                 uint8(1),
                 uint24(13),
-                abi.encode(Whitelist.HYPE_SYSTEM, address(0), type(uint32).max, type(uint32).max, uint64(150), uint64(5e8))
+                abi.encode(
+                    Whitelist.HYPE_SYSTEM,
+                    address(0),
+                    type(uint32).max,
+                    type(uint32).max,
+                    uint64(150),
+                    uint64(5e8)
+                )
             )
         );
         agent.sendToEvm(false, 1234e8);

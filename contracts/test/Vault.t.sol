@@ -144,7 +144,8 @@ contract VaultTest is Fixture {
         assertApproxEqRel(claim0, n0.core0 * half / supply, 1e9);
         assertApproxEqRel(claim1, n0.core1 * half / supply, 1e9);
         // EVM legs are the pool principal + idle share; total value matches NAV share within rounding
-        uint256 valueOut = FeeMath.value0X18(out0 + claim0, n0.priceX18, 18) + FeeMath.value1X18(out1 + claim1, 6);
+        uint256 valueOut =
+            FeeMath.value0X18(out0 + claim0, n0.priceX18, 18) + FeeMath.value1X18(out1 + claim1, 6);
         uint256 navShare = FeeMath.value1X18(n0.navQuote, 6) * half / supply;
         assertApproxEqRel(valueOut, navShare, 1e14); // 0.01%: pool principal is taken at the pool price
         (uint256 c0, uint256 c1, bool ready) = vault.claimOf(alice);
@@ -236,7 +237,8 @@ contract VaultTest is Fixture {
 
     function _ppsX18() internal view returns (uint256) {
         Nav memory n = vault.nav();
-        uint256 navX18 = FeeMath.value0X18(n.amount0 - n.claims0, n.priceX18, 18) + FeeMath.value1X18(n.amount1 - n.claims1, 6);
+        uint256 navX18 = FeeMath.value0X18(n.amount0 - n.claims0, n.priceX18, 18)
+            + FeeMath.value1X18(n.amount1 - n.claims1, 6);
         return navX18 * 1e18 / vault.totalSupply();
     }
 
@@ -321,7 +323,11 @@ contract VaultTest is Fixture {
         _roll(86_400);
         // HYPE moves 0.4% on HyperCore with no flow through the pool: the LP position (valued at
         // the reference) underperforms HODL, so no fee is due. (|gap| = 0.4% < gapTolerance.)
-        sim.setMarket(uint64(uint256(BID) * 996 / 1000), uint64(uint256(ASK) * 996 / 1000), uint64(uint256(ORACLE) * 996 / 1000));
+        sim.setMarket(
+            uint64(uint256(BID) * 996 / 1000),
+            uint64(uint256(ASK) * 996 / 1000),
+            uint64(uint256(ORACLE) * 996 / 1000)
+        );
         uint256 supply = vault.totalSupply();
         (uint256 b0, uint256 q0) = vault.hodlBasket();
         assertEq(vault.crystallize(), 0);
@@ -436,12 +442,21 @@ contract VaultTest is Fixture {
     function test_constructorRejectsBadConfig() public {
         VaultConfig memory vc = DeployConfig.mainnetVaultConfig(address(0), protocol);
         vm.expectRevert(CounterbookVault.InvalidConfig.selector);
-        new CounterbookVault(IPoolManager(address(manager)), address(hook), mandate, vc, bounds, params, "x", "x");
+        new CounterbookVault(
+            IPoolManager(address(manager)), address(hook), mandate, vc, bounds, params, "x", "x"
+        );
         Bounds memory b = bounds;
         b.maxFeeCap = 200_000;
         vm.expectRevert(ParamsLib.InvalidBounds.selector);
         new CounterbookVault(
-            IPoolManager(address(manager)), address(hook), mandate, DeployConfig.mainnetVaultConfig(curator, protocol), b, params, "x", "x"
+            IPoolManager(address(manager)),
+            address(hook),
+            mandate,
+            DeployConfig.mainnetVaultConfig(curator, protocol),
+            b,
+            params,
+            "x",
+            "x"
         );
     }
 }

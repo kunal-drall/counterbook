@@ -305,7 +305,9 @@ contract HyperCoreSim {
         (uint64 tb, uint64 hb) = coreBalance(user, tokenBase);
         (uint64 tq, uint64 hq) = coreBalance(user, tokenQuote);
         if (isBuy) {
-            balances.setBalance(user, tokenQuote, uint64(tq - quoteWei), fromHold ? uint64(hq - quoteWei) : hq);
+            balances.setBalance(
+                user, tokenQuote, uint64(tq - quoteWei), fromHold ? uint64(hq - quoteWei) : hq
+            );
             balances.setBalance(user, tokenBase, tb + sz, hb);
         } else {
             balances.setBalance(user, tokenBase, tb - sz, fromHold ? hb - sz : hb);

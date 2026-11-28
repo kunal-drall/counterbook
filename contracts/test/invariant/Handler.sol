@@ -105,11 +105,9 @@ contract Handler is Test {
         if (zeroForOne) vm.deal(address(this), address(this).balance + big);
         else usdc.mint(address(this), big);
         try router.swap{value: zeroForOne ? big : 0, gas: 600_000}(
-            key,
-            SwapParams(zeroForOne, -int256(big), target),
-            PoolSwapTest.TestSettings(false, false),
-            ""
-        ) {} catch {}
+            key, SwapParams(zeroForOne, -int256(big), target), PoolSwapTest.TestSettings(false, false), ""
+        ) {}
+            catch {}
     }
 
     // ------------------------------------------------------------------ user flows
@@ -184,10 +182,15 @@ contract Handler is Test {
         else usdc.mint(address(this), amount);
         try router.swap{value: zeroForOne ? amount : 0}(
             key,
-            SwapParams(zeroForOne, -int256(amount), zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1),
+            SwapParams(
+                zeroForOne,
+                -int256(amount),
+                zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1
+            ),
             PoolSwapTest.TestSettings(false, false),
             ""
-        ) {} catch (bytes memory reason) {
+        ) {}
+        catch (bytes memory reason) {
             ghostSwapReverted = true;
             console2.log("swap reverted, zeroForOne", zeroForOne, amount);
             console2.logBytes(reason);

@@ -28,7 +28,11 @@ contract GasTest is Fixture {
     }
 
     function test_gas_swapWithMakerDispatch() public {
-        sim.setMarket(uint64(uint256(BID) * 99 / 100), uint64(uint256(ASK) * 99 / 100), uint64(uint256(ORACLE) * 99 / 100));
+        sim.setMarket(
+            uint64(uint256(BID) * 99 / 100),
+            uint64(uint256(ASK) * 99 / 100),
+            uint64(uint256(ORACLE) * 99 / 100)
+        );
         _arbTo(_refSqrt(uint64(uint256(BID) * 99 / 100), uint64(uint256(ASK) * 99 / 100)));
         _roll(20);
         usdc.mint(address(this), 10e6);
@@ -39,7 +43,11 @@ contract GasTest is Fixture {
     }
 
     function test_gas_pokeDispatch() public {
-        sim.setMarket(uint64(uint256(BID) * 99 / 100), uint64(uint256(ASK) * 99 / 100), uint64(uint256(ORACLE) * 99 / 100));
+        sim.setMarket(
+            uint64(uint256(BID) * 99 / 100),
+            uint64(uint256(ASK) * 99 / 100),
+            uint64(uint256(ORACLE) * 99 / 100)
+        );
         _arbTo(_refSqrt(uint64(uint256(BID) * 99 / 100), uint64(uint256(ASK) * 99 / 100)));
         _roll(20);
         vm.startSnapshotGas("poke_dispatch");
