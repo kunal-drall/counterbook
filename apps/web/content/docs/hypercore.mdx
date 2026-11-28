@@ -89,7 +89,7 @@ The `CoreAgent` has encoders for three actions and no generic passthrough. Only 
 |---|---|---|---|
 | 1 | Limit order | `(uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint8 tif, uint128 cloid)` | Asset is the mandate's spot asset. `reduceOnly` is false. Time in force is ALO or IOC. Price is on a valid tick and within `maxOrderDeviation` of the live BBO mid. Size is a whole lot. Notional is at least 10 USDC. Free HyperCore balance covers it. `cloid` is non-zero. |
 | 11 | Cancel by cloid | `(uint32 asset, uint128 cloid)` | Asset is the mandate's spot asset |
-| 6 | Spot send | `(address destination, uint64 token, uint64 wei)` | Destination is the system address of one of the two mandate tokens, which credits the CoreAgent's own address on HyperEVM. Vault only. |
+| 13 | Send asset | `(address destination, address subAccount, uint32 sourceDex, uint32 destinationDex, uint64 token, uint64 wei)` | Destination is the system address of one of the two mandate tokens, `subAccount` is zero, both dexes are spot (`type(uint32).max`) and the token is one of the two mandate tokens. HyperCore credits the CoreAgent's own address on HyperEVM. Vault only. |
 
 ## Never reachable
 
@@ -102,13 +102,14 @@ No code path exists for any other action. These matter most:
 | 7 | USD class transfer | Would move USDC between spot and perp balances |
 | 9 | Add API wallet | Would give an off-chain key trading control of the account |
 | 12 | Approve builder fee | Would let a third party charge fees on the account's orders |
-| 13 | Send asset | Would allow transfers to arbitrary destinations |
+| 6 | Spot send | Transfers use the constrained form of action 13 instead |
+| 13 | Send asset (any other form) | Any destination other than a mandate token's system address, a sub-account, or a non-spot dex would allow transfers out of the vault |
 | 15 | Borrow and lend | Lending idle float is <Planned />, behind its own bounds |
 
 Actions 8 (finalize EVM contract), 10 (cancel by oid), 16 (set abstraction) and 17 (outcome operation) are not reachable either.
 
-<Callout type="warn" title="Open item: the HyperCore to HyperEVM path">
-The v0 `CoreAgent` uses action 6 to the token's system address to move tokens back to HyperEVM. Hyperliquid's current transfer documentation, and hyper-evm-lib's `bridgeToEvm`, use action 13 (send asset) to a system address for this direction. The return path is verified on testnet before mainnet; if action 13 is required, it will be added with the same destination restriction.
+<Callout title="HyperCore to HyperEVM transfers">
+Following Hyperliquid's [transfer documentation](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers) and hyper-evm-lib's `bridgeToEvm`, the `CoreAgent` returns tokens with action 13 (send asset) to the token's system address. A transfer costs 200k gas at the next HyperEVM block's base price, paid from the account's HYPE on HyperCore, so moving USDC back needs a small HYPE balance there.
 </Callout>
 
 ## Bridging
@@ -116,7 +117,7 @@ The v0 `CoreAgent` uses action 6 to the token's system address to move tokens ba
 | Direction | HYPE | USDC |
 |---|---|---|
 | HyperEVM to HyperCore | Send native HYPE as value to `0x2222222222222222222222222222222222222222` | Circle's CoreDepositWallet, `deposit(amount, type(uint32).max)` (spot balance) |
-| HyperCore to HyperEVM | Spot send to `0x2222…2222` | Spot send to the USDC system address, `0x2000000000000000000000000000000000000000` (token index 0) |
+| HyperCore to HyperEVM | Send asset (action 13) to `0x2222…2222` | Send asset (action 13) to the USDC system address, `0x2000000000000000000000000000000000000000` (token index 0) |
 
 Every token's HyperCore system address is `0x20` followed by zeros and the token index; HYPE is the exception, at `0x2222…2222`. Transfers settle in a later block, never inside the sending transaction, which is why the vault locks NAV-priced actions while transfers are [in transit](/docs/rebalancing#slow-loop-sweep).
 

@@ -85,7 +85,7 @@ function compare(expected: Json, got: FeeResult): string[] {
 function loadVectors(path: string): { doc: Json; vectors: Json[] } {
   const raw = JSON.parse(readFileSync(path, 'utf8')) as unknown;
   const doc: Json = Array.isArray(raw) ? {} : (raw as Json);
-  const vectors = (Array.isArray(raw) ? raw : (doc.vectors as Json[] | undefined)) ?? [];
+  const vectors = (Array.isArray(raw) ? raw : ((doc.vectors ?? doc.cases) as Json[] | undefined)) ?? [];
   return { doc, vectors };
 }
 
@@ -129,6 +129,30 @@ describe('computeFee: contracts vectors (contracts/test/vectors/fee_vectors.json
       expect(expected, 'vector has no expected/result/output object').toBeTruthy();
       expect(compare(expected as Json, computeFee(params, inputs))).toEqual([]);
     });
+  });
+});
+
+describe('contracts vectors: skew and reference sqrt price (contracts/test/vectors/fee_vectors.json)', () => {
+  if (!existsSync(CONTRACT_VECTORS)) {
+    it.skip('contracts vectors not found (skipped)', () => {});
+    return;
+  }
+  const doc = JSON.parse(readFileSync(CONTRACT_VECTORS, 'utf8')) as Json;
+  const skewCases = (doc.skewCases as Json[] | undefined) ?? [];
+  const refSqrtCases = (doc.refSqrtCases as Json[] | undefined) ?? [];
+  it('computeSkewPips matches every skew case', () => {
+    expect(skewCases.length).toBeGreaterThan(0);
+    for (const c of skewCases) {
+      expect(computeSkewPips(toBig(c.value0X18), toBig(c.navX18), toBig(c.targetWeight))).toBe(toBig(c.expected));
+    }
+  });
+  it('refSqrtPriceX96 matches every reference sqrt price case', () => {
+    expect(refSqrtCases.length).toBeGreaterThan(0);
+    for (const c of refSqrtCases) {
+      expect(
+        refSqrtPriceX96(toBig(c.mid), Number(c.szDecimalsBase), Number(c.decimals0), Number(c.decimals1)),
+      ).toBe(toBig(c.expected));
+    }
   });
 });
 

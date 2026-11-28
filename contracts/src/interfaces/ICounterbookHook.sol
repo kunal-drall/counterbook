@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
+import {Params} from "./CounterbookTypes.sol";
+
 /// @notice Frontend-facing surface of the Counterbook v4 hook.
 /// Implementations may add functions; do not rename or remove these without updating packages/sdk.
 interface ICounterbookHook {
@@ -43,4 +45,33 @@ interface ICounterbookHook {
 
     /// @notice Permissionless trigger for the rebalancing loop when no swaps are flowing.
     function poke() external;
+
+    // ---- additions (v0 implementation)
+
+    /// @notice Set once by the deployer: binds the vault (and through it the CoreAgent).
+    function wire(address vault_) external;
+
+    /// @notice Vault only: overwrite the cached inventory after a vault action. `extra0/extra1` are
+    /// the net amounts outside the position principal (EVM idle + Core + in flight - claims).
+    function syncInventory(uint256 extra0, uint256 extra1, int24 tickLower, int24 tickUpper, uint128 liquidity)
+        external;
+
+    /// @notice Vault only: copy the vault's active Params after activation.
+    function syncParams() external;
+
+    /// @notice Inventory cache used for the skew term between full reads: net amounts outside the
+    /// position principal and the position itself (valued at the reference price on every swap).
+    function cachedInventory()
+        external
+        view
+        returns (uint256 extra0, uint256 extra1, int24 tickLower, int24 tickUpper, uint128 liquidity);
+
+    /// @notice Params copy used by the fee function (mirrors the vault's active Params).
+    function hookParams() external view returns (Params memory);
+
+    /// @notice Fee charged when a HyperCore read fails (Bounds.fallbackFee, fixed at deploy).
+    function fallbackFee() external view returns (uint24);
+
+    /// @notice Address allowed to call `wire` and to initialize the pool.
+    function wirer() external view returns (address);
 }

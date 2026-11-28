@@ -2,7 +2,7 @@
 pragma solidity 0.8.26;
 
 import {PoolKey} from "@uniswap/v4-core/src/types/PoolKey.sol";
-import {Params, Bounds, Nav} from "./CounterbookTypes.sol";
+import {Params, Bounds, Nav, MandateConfig} from "./CounterbookTypes.sol";
 
 /// @notice Frontend-facing surface of the Counterbook vault (an ERC-20 share token).
 /// token0 is native HYPE (address(0)); deposits pass it as msg.value.
@@ -69,4 +69,17 @@ interface ICounterbookVault {
     function proposeParams(Params calldata p) external;
     function activateParams() external;
     function setDepositsPaused(bool paused) external;
+
+    // ---- additions (v0 implementation)
+
+    /// @notice Mandate constants (pair, HyperCore indices, decimals) fixed at deployment.
+    function mandate() external view returns (MandateConfig memory);
+    /// @notice Pips; |pool - reference| / reference allowed for NAV-priced actions.
+    function gapTolerance() external view returns (uint32);
+    /// @notice Outstanding async-redemption liabilities, token base units.
+    function claimsOutstanding() external view returns (uint256 claims0, uint256 claims1);
+    /// @notice Last sweep's EVM -> Core amounts and the block until which they count as in flight.
+    function transitState() external view returns (uint256 transit0, uint256 transit1, uint64 until);
+    /// @notice Blocks of the last crystallization and the last recenter.
+    function lastActionBlocks() external view returns (uint64 crystallizedAt, uint64 recenteredAt);
 }

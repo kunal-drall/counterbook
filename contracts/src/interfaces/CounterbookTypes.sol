@@ -76,3 +76,44 @@ struct Nav {
     uint256 navQuote; // NAV in token1 base units
     int256 skew; // frac, signed; > 0 means long base vs targetWeight
 }
+
+// ---------------------------------------------------------------------------------------------
+// Additions (v0 implementation). Existing members above are unchanged.
+// ---------------------------------------------------------------------------------------------
+
+/// @notice Deployment-time constants of the mandate (one trading pair). Mainnet and testnet differ
+/// only in this struct; core contracts contain no chain-id branching.
+/// currency0 is always native HYPE (address(0)); currency1 is `quoteToken`.
+struct MandateConfig {
+    address quoteToken; // currency1 ERC-20 (USDC). Mainnet 0xb883...630f, testnet 0x2B33...57D8Ab
+    address coreDepositWallet; // Circle CoreDepositWallet used to bridge the quote token EVM -> Core
+    uint32 spotIndex; // HyperCore spot pair index (mainnet 107, testnet 1035)
+    uint32 spotAsset; // 10000 + spotIndex; used for BBO reads and orders (mainnet 10107, testnet 11035)
+    uint32 perpIndex; // perp index for the oracle basis check (mainnet 159, testnet 135)
+    uint64 coreTokenBase; // HyperCore token index of the base (HYPE: mainnet 150, testnet 1105)
+    uint64 coreTokenQuote; // HyperCore token index of the quote (USDC: 0)
+    uint8 szDecimalsBase; // base szDecimals (HYPE 2)
+    uint8 weiDecimalsBase; // base weiDecimals on Core (HYPE 8)
+    uint8 weiDecimalsQuote; // quote weiDecimals on Core (USDC 8)
+    uint8 decimals0; // EVM decimals of currency0 (native HYPE 18)
+    uint8 decimals1; // EVM decimals of currency1 (USDC 6)
+    int24 tickSpacing; // v4 pool tick spacing
+}
+
+/// @notice Hook policy constants fixed at deployment.
+struct HookConfig {
+    uint32 repriceTol; // pips; cancel a resting maker order when |orderPx - mid| / mid exceeds this
+    uint32 maxSlippage; // pips; IOC limit distance from mid once |skew| > hardBand
+    uint32 minGasForLoop; // G_MIN: the fast loop in afterSwap only runs when gasleft() exceeds this
+}
+
+/// @notice Vault constants fixed at deployment.
+struct VaultConfig {
+    address curator; // proposes Params inside Bounds, can pause deposits; cannot move funds
+    address protocolFeeRecipient; // receives the protocol share of the performance fee
+    uint32 gapTolerance; // pips; |pool - reference| / reference allowed for vault actions
+    uint32 maxOrderDeviation; // pips; CoreAgent rejects orders priced further than this from the BBO mid
+    uint32 transitBlocks; // blocks a sweep locks NAV-priced vault actions while transfers settle
+    uint32 recenterCooldownBlocks; // minimum blocks between two recenters of a live position
+    uint64 coreHypeReserveWei; // HYPE (Core wei) kept on Core to pay HyperCore -> HyperEVM transfer gas
+}

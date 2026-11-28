@@ -115,7 +115,7 @@ function coreAccountActive() external view returns (bool);   // precompile 0x810
 // v0 implementation additions
 function placeOrder(bool isBuy, uint64 limitPx, uint64 sz, uint8 tif, uint128 cloid) external; // action 1, hook or vault
 function cancelOrder(uint128 cloid) external;                // action 11, hook or vault
-function sendToEvm(bool base, uint64 weiAmount) external;    // action 6, vault only
+function sendToEvm(bool base, uint64 weiAmount) external;    // action 13, vault only
 function bridgeBaseToCore() external payable;                // vault only
 function bridgeQuoteToCore(uint256 amount) external;         // vault only
 function withdrawToVault(uint256 amount0, uint256 amount1) external; // vault only

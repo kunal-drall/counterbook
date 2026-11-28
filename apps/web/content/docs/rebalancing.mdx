@@ -93,11 +93,11 @@ After several fast-loop rebalances the venues drift apart. Typically the pool le
 - **HyperEVM to HyperCore.** The vault removes the liquidity it needs and hands the tokens to the CoreAgent, which bridges them:
   - native HYPE is sent to the HYPE system address `0x2222222222222222222222222222222222222222`;
   - USDC goes through Circle's CoreDepositWallet, `deposit(amount, type(uint32).max)`, which credits the spot balance.
-- **HyperCore to HyperEVM.** The CoreAgent sends a spot send (action 6) to the token's system address. HyperCore credits the same address on HyperEVM in a later block, and the vault pulls the tokens back with `withdrawToVault`.
+- **HyperCore to HyperEVM.** The CoreAgent sends a send asset action (action 13, spot to spot) to the token's system address. HyperCore credits the same address on HyperEVM in a later block, and the vault pulls the tokens back with `withdrawToVault`.
 - **In-transit lock.** A sweep that moves tokens starts a lock of `transitBlocks` blocks, fixed at deployment. Until it ends, a further sweep, deposits, redemptions, recentering and crystallisation revert, and NAV counts transfers in flight in `transit0` and `transit1`; the fast loop pauses while those are non-zero. This is the simplest correct choice for v0.
 
-<Callout type="warn" title="Open item: the HyperCore to HyperEVM path">
-The v0 `CoreAgent` returns tokens with action 6 (spot send) to the system address. Hyperliquid's current transfer documentation and hyper-evm-lib's `bridgeToEvm` describe action 13 (send asset) for this direction. The return path is verified on testnet before any mainnet deployment.
+<Callout title="Transfer gas on HyperCore">
+A HyperCore to HyperEVM transfer costs 200k gas at the next block's base price, paid from the account's HYPE on HyperCore, so returning USDC needs a small HYPE balance in the book leg.
 </Callout>
 
 ## Rebalancing cost

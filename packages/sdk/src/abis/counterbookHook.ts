@@ -7,14 +7,29 @@ export const counterbookHookAbi = [
     "inputs": [],
     "outputs": [
       {
-        "name": "base",
+        "name": "extra0",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "quote",
+        "name": "extra1",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "tickLower",
+        "type": "int24",
+        "internalType": "int24"
+      },
+      {
+        "name": "tickUpper",
+        "type": "int24",
+        "internalType": "int24"
+      },
+      {
+        "name": "liquidity",
+        "type": "uint128",
+        "internalType": "uint128"
       }
     ],
     "stateMutability": "view"
@@ -272,14 +287,29 @@ export const counterbookHookAbi = [
     "name": "syncInventory",
     "inputs": [
       {
-        "name": "base",
+        "name": "extra0",
         "type": "uint256",
         "internalType": "uint256"
       },
       {
-        "name": "quote",
+        "name": "extra1",
         "type": "uint256",
         "internalType": "uint256"
+      },
+      {
+        "name": "tickLower",
+        "type": "int24",
+        "internalType": "int24"
+      },
+      {
+        "name": "tickUpper",
+        "type": "int24",
+        "internalType": "int24"
+      },
+      {
+        "name": "liquidity",
+        "type": "uint128",
+        "internalType": "uint128"
       }
     ],
     "outputs": [],

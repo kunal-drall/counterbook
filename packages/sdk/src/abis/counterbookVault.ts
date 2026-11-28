@@ -143,6 +143,24 @@ export const counterbookVaultAbi = [
   },
   {
     "type": "function",
+    "name": "claimsOutstanding",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "claims0",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "claims1",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "coreAgent",
     "inputs": [],
     "outputs": [
@@ -239,6 +257,19 @@ export const counterbookVaultAbi = [
   },
   {
     "type": "function",
+    "name": "gapTolerance",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "hodlBasket",
     "inputs": [],
     "outputs": [
@@ -277,6 +308,104 @@ export const counterbookVaultAbi = [
         "name": "",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "lastActionBlocks",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "crystallizedAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "recenteredAt",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "mandate",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct MandateConfig",
+        "components": [
+          {
+            "name": "quoteToken",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "coreDepositWallet",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "spotIndex",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "spotAsset",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "perpIndex",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "coreTokenBase",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "coreTokenQuote",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "szDecimalsBase",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "weiDecimalsBase",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "weiDecimalsQuote",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "decimals0",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "decimals1",
+            "type": "uint8",
+            "internalType": "uint8"
+          },
+          {
+            "name": "tickSpacing",
+            "type": "int24",
+            "internalType": "int24"
+          }
+        ]
       }
     ],
     "stateMutability": "view"
@@ -899,6 +1028,29 @@ export const counterbookVaultAbi = [
     "inputs": [],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "transitState",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "transit0",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "transit1",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "until",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "event",

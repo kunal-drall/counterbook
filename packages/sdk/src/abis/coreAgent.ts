@@ -49,6 +49,19 @@ export const coreAgentAbi = [
   },
   {
     "type": "function",
+    "name": "coreHypeReserveWei",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint64",
+        "internalType": "uint64"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "hook",
     "inputs": [],
     "outputs": [
