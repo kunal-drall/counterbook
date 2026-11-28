@@ -1,0 +1,23 @@
+{
+  "contracts/lib/forge-std": {
+    "rev": "f3dae6e6ee381f25eb6a246f7da9b85c91a68219"
+  },
+  "contracts/lib/hyper-evm-lib": {
+    "rev": "4eb7ab044d0a368e0c01ec5b38d5ea48a3e3b427"
+  },
+  "contracts/lib/uniswap-hooks": {
+    "rev": "acbd604c409a827f7f98c9517236da860c4fca1a"
+  },
+  "lib/forge-std": {
+    "tag": {
+      "name": "v1.17.0",
+      "rev": "f3dae6e6ee381f25eb6a246f7da9b85c91a68219"
+    }
+  },
+  "lib/uniswap-hooks": {
+    "tag": {
+      "name": "v1.2.1",
+      "rev": "acbd604c409a827f7f98c9517236da860c4fca1a"
+    }
+  }
+}

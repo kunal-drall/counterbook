@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.26;
+
+/// @notice Shared types for Counterbook. Units are documented on every field.
+/// Conventions:
+///  - "pips": 1e-6 (Uniswap v4 fee units). 500 pips = 5 bp.
+///  - "frac": 1e6-scaled fraction. 1_000_000 = 100%.
+///  - "mult": 1e6-scaled multiplier. 1_000_000 = 1.0x.
+///  - "X18": 1e18-scaled human-unit value (e.g. USDC per HYPE).
+
+/// @notice Fee regime labels. Observability only; the fee formula decides the number.
+library Regime {
+    uint8 internal constant CALM = 0;
+    uint8 internal constant REBALANCING = 1;
+    uint8 internal constant DISLOCATED = 2;
+    uint8 internal constant FALLBACK = 3;
+}
+
+/// @notice Curator-tunable parameters. Every field is checked against `Bounds` on proposal.
+struct Params {
+    uint24 baseFee; // pips
+    uint24 minFee; // pips
+    uint24 maxFee; // pips
+    uint32 alpha; // mult on toxic gap
+    uint32 beta; // mult on half-spread
+    uint32 gamma; // mult on skew (skew is a frac), e.g. 5_000 = 0.005
+    uint32 targetWeight; // frac, base-asset share of NAV
+    uint32 rangeHalfWidth; // frac of reference price
+    uint32 softBand; // frac skew where maker rebalancing starts
+    uint32 hardBand; // frac skew where IOC rebalancing starts
+    uint32 coreFloatTarget; // frac of NAV held on HyperCore
+    uint32 maxOrderFraction; // frac of NAV per order
+    uint16 offsetTicks; // maker price offset behind the touch, in price ticks
+    uint32 ttlBlocks; // cancel a live order after this many blocks
+    uint32 cooldownBlocks; // min blocks between order dispatches
+    uint32 basisCap; // pips, |spot mid - perp oracle| / P above which regime = DISLOCATED
+    uint32 spreadCap; // pips, relative BBO spread above which regime = DISLOCATED
+    uint32 gapCap; // pips, toxic gap above which regime = DISLOCATED
+}
+
+/// @notice Immutable safety bounds fixed at deployment.
+struct Bounds {
+    uint24 maxFeeCap; // pips, absolute ceiling for Params.maxFee
+    uint24 fallbackFee; // pips, fee when a HyperCore read fails
+    uint32 maxGamma; // mult
+    uint32 maxAlpha; // mult
+    uint32 maxBeta; // mult
+    uint32 maxCoreFloat; // frac
+    uint32 maxOrderFraction; // frac
+    uint32 minCooldownBlocks;
+    uint32 maxPerfFee; // frac, curator + protocol
+    uint32 protocolPerfFee; // frac, protocol share (fixed)
+    uint32 curatorPerfFee; // frac, curator share (fixed)
+    uint64 paramDelayBlocks; // blocks between proposeParams and activateParams
+    uint64 crystallizeEveryBlocks; // min blocks between performance-fee crystallizations
+}
+
+/// @notice Vault NAV across both venues, valued at the HyperCore reference price.
+struct Nav {
+    bool ok; // false if a read failed or a guard (basis/spread) is violated
+    uint256 priceX18; // reference mid, quote per base, human units, 1e18-scaled
+    uint256 amount0; // total base (token0) in EVM decimals
+    uint256 amount1; // total quote (token1) in EVM decimals
+    uint256 pool0; // in the v4 position, valued at the reference price
+    uint256 pool1;
+    uint256 evm0; // idle on HyperEVM (vault + agent)
+    uint256 evm1;
+    uint256 core0; // HyperCore spot total (includes hold), converted to EVM decimals
+    uint256 core1;
+    uint256 coreHold0; // portion of core0 resting in orders
+    uint256 coreHold1;
+    uint256 transit0; // bridging in flight
+    uint256 transit1;
+    uint256 claims0; // reserved for async redemptions (excluded from navQuote)
+    uint256 claims1;
+    uint256 navQuote; // NAV in token1 base units
+    int256 skew; // frac, signed; > 0 means long base vs targetWeight
+}

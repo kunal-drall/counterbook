@@ -1,0 +1,25 @@
+node_modules/
+.next/
+.vercel/
+.turbo/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+._*
+.DS_Store
+contracts/out/
+contracts/cache/
+contracts/broadcast/*/31337/
+playwright-report/
+test-results/
+artifacts/tmp/
+.next-*/
+# internal strategy docs (kept locally, not published)
+docs/IDEA_VALIDATION_SCORECARD.md
+docs/BRAND.md
+# vendored third-party agent skills (restore with: npx skills experimental_install)
+.agents/
+.claude/skills/

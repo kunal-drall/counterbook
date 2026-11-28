@@ -1,0 +1,59 @@
+/*
+ * Counterbook brand primitives. Shared by app, landing and docs.
+ * Owned by the integrator; surfaces may define their own semantic aliases on top.
+ *
+ * Subject: a counterweight. Brass calibration weights, an assay balance, an order book.
+ * Brass is the one accent. Patina (oxidised brass) marks bids and gains, oxide marks asks and losses.
+ */
+@theme {
+  /* neutrals: cool graphite, not warm cream and not pure black */
+  --color-ink: #101316;        /* deepest surface (app canvas) */
+  --color-graphite: #171c20;   /* raised surface */
+  --color-slate: #222a30;      /* hairline / rule on dark */
+  --color-steel: #8b959e;      /* secondary text on dark */
+  --color-fog: #c9cfd3;        /* primary text on dark (muted) */
+  --color-paper: #ecede8;      /* light surface (landing, docs light) */
+  --color-paper-rule: #cfd2cb; /* hairline on light */
+  --color-carbon: #1b1f22;     /* primary text on light */
+
+  /* the accent */
+  --color-brass: #c29a4e;
+  --color-brass-bright: #dcb66b;
+  --color-brass-deep: #8e6b2e;
+
+  /* market semantics */
+  --color-patina: #4e8c76;     /* bid, positive */
+  --color-patina-bright: #6fb59b;
+  --color-oxide: #c2553f;      /* ask, negative */
+  --color-oxide-bright: #e07a63;
+  --color-transit: #9aa8b8;    /* in flight on HyperCore (pending order, bridge) */
+
+  /* type: one family with a width axis for hierarchy, one mono for bytes and hex only */
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* geometry: small radii; hierarchy comes from width and weight, not rounded boxes */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+}
+
+/* Tabular figures for any numeric readout. */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
