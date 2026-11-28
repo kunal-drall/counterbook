@@ -1,0 +1,265 @@
+@import "tailwindcss";
+@import "../../styles/tokens.css";
+
+/*
+ * App terminal semantics on top of the shared brand tokens.
+ * Width (font-stretch on Archivo's wdth axis) carries hierarchy; see docs/design/APP_PLAN.md.
+ */
+
+@source "../../features/app";
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-ink);
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+  body {
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  a,
+  input,
+  select,
+  [role="tab"] {
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-paper);
+    outline-offset: 2px;
+  }
+  input::placeholder {
+    color: var(--color-steel);
+    opacity: 0.7;
+  }
+  /* amounts are typed, not stepped */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-brass) 35%, transparent);
+    color: var(--color-paper);
+  }
+}
+
+/* ---- type steps ---- */
+@utility type-label {
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 500;
+  font-stretch: 80%;
+  color: var(--color-steel);
+}
+@utility type-dense {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 450;
+  font-stretch: 87.5%;
+}
+@utility type-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  font-stretch: 87.5%;
+  color: var(--color-fog);
+}
+@utility type-value {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+@utility type-fig-m {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 500;
+  font-stretch: 106%;
+}
+@utility type-fig-l {
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 500;
+  font-stretch: 112.5%;
+  letter-spacing: -0.01em;
+}
+@utility type-fig-xl {
+  font-size: 34px;
+  line-height: 36px;
+  font-weight: 300;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+}
+
+/* Dashed transit outline: dispatched to HyperCore but unconfirmed, previews, not deployed yet. */
+@utility transit-outline {
+  outline: 1px dashed var(--color-transit);
+  outline-offset: -1px;
+}
+
+/* Brief tint when a ticking value changes. Color only; no movement. */
+@keyframes cb-tick-up {
+  from {
+    color: var(--color-patina-bright);
+  }
+}
+@keyframes cb-tick-down {
+  from {
+    color: var(--color-oxide-bright);
+  }
+}
+@keyframes cb-flash {
+  from {
+    background-color: color-mix(in srgb, var(--color-brass) 22%, transparent);
+  }
+}
+@keyframes cb-beat {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  40% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.tick-up {
+  animation: cb-tick-up 700ms var(--ease-out-quart);
+}
+.tick-down {
+  animation: cb-tick-down 700ms var(--ease-out-quart);
+}
+.row-flash {
+  animation: cb-flash 1600ms var(--ease-out-quart);
+}
+.beat {
+  animation: cb-beat 600ms var(--ease-out-quart);
+}
+
+.pane-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-slate) transparent;
+}
+
+/* Hatched band for testnet, so the network can't be mistaken at a glance. */
+.hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--color-transit) 22%, transparent) 0 2px,
+    transparent 2px 6px
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick-up,
+  .tick-down,
+  .row-flash,
+  .beat {
+    animation: none;
+  }
+}
+
+/* ---- terminal grid ---- */
+.terminal {
+  display: grid;
+  gap: 3px;
+  padding: 3px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ga-chart {
+  grid-area: chart;
+  height: 380px;
+}
+.ga-ladder {
+  grid-area: ladder;
+}
+.ga-fee {
+  grid-area: fee;
+}
+.ga-ticket {
+  grid-area: ticket;
+}
+.ga-inventory {
+  grid-area: inventory;
+}
+.ga-lower {
+  grid-area: lower;
+  min-height: 280px;
+}
+@media (max-width: 767.98px) {
+  .terminal {
+    grid-template-areas: "chart" "fee" "ladder" "ticket" "inventory" "lower";
+  }
+}
+@media (min-width: 768px) {
+  .terminal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "chart chart"
+      "ladder ticket"
+      "fee inventory"
+      "lower lower";
+  }
+  .ga-chart {
+    height: 420px;
+  }
+}
+@media (min-width: 1024px) {
+  .terminal {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px;
+    grid-template-areas:
+      "chart chart ticket"
+      "ladder fee inventory"
+      "lower lower inventory";
+  }
+}
+@media (min-width: 1280px) {
+  .terminal {
+    grid-template-columns: minmax(0, 1fr) 296px 360px;
+    grid-template-areas:
+      "chart ladder ticket"
+      "lower fee inventory";
+  }
+  .ga-chart {
+    height: 520px;
+  }
+}
+@media (min-width: 1600px) {
+  .terminal {
+    grid-template-columns: minmax(0, 1fr) 320px 384px;
+  }
+}
+/* Tall enough desktop: the terminal fills the viewport and panes scroll inside themselves. */
+@media (min-width: 1280px) and (min-height: 760px) {
+  .terminal-root {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .terminal {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  .ga-chart {
+    height: auto;
+  }
+  .ga-lower {
+    min-height: 0;
+  }
+}
