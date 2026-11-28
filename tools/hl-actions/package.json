@@ -1,0 +1,12 @@
+{
+  "name": "counterbook-hl-actions",
+  "private": true,
+  "type": "module",
+  "description": "HyperCore L1 actions for deployment (big blocks). Signs with a Foundry keystore through `cast wallet sign`; the key never leaves the keystore.",
+  "scripts": {
+    "big-blocks": "node big-blocks.mjs"
+  },
+  "dependencies": {
+    "@nktkas/hyperliquid": "0.33.3"
+  }
+}

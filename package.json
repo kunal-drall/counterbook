@@ -10,5 +10,8 @@
     "test": "pnpm -r test",
     "contracts:build": "cd contracts && forge build",
     "contracts:test": "cd contracts && forge test"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

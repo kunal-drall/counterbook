@@ -100,7 +100,7 @@ flowchart LR
 | `SPOT_ASSET` (for orders and BBO) | 10107 (= 10000 + 107) | docs (asset IDs) |
 | `PERP_INDEX` (sanity check) | 159 (HYPE perp) | *live* `meta` |
 | Core token indices | HYPE 150 (szDecimals 2, weiDecimals 8); USDC 0 (weiDecimals 8) | *live* `spotMeta` |
-| USDC EVM→Core | Circle CoreDepositWallet `0x6B9E773128f453f5c2c60935ee2DE2CBc5390A24`, `deposit(amount, type(uint32).max)` | `spotMeta` link and hyper-evm-lib |
+| USDC EVM→Core | Circle CoreDepositWallet `0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24`, `deposit(amount, type(uint32).max)` | `spotMeta` link and hyper-evm-lib |
 | HYPE EVM↔Core | system address `0x2222…2222` | docs (transfers) |
 
 ### 4.2 Reads

@@ -1,0 +1,347 @@
+{
+ "source": "Independent Python reference of contracts/src/libraries/FeeMath.sol (packages/sdk tests). Live sample 2026-11-28: bid 62844000, ask 62845000, oracle 628535, HYPE szDecimals 2, decimals 18/6. Params: DEFAULT_PARAMS_HYPE_USDC. Integers are decimal strings.",
+ "market": {
+  "szDecimalsBase": 2,
+  "decimals0": 18,
+  "decimals1": 6
+ },
+ "params": {
+  "baseFee": 500,
+  "minFee": 100,
+  "maxFee": 10000,
+  "alpha": 1000000,
+  "beta": 500000,
+  "gamma": 5000,
+  "softBand": 50000,
+  "basisCap": 5000,
+  "spreadCap": 3000,
+  "gapCap": 20000
+ },
+ "fallbackFee": 3000,
+ "vectors": [
+  {
+   "name": "calm, pool at ref, sell HYPE",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "503",
+    "regime": "0",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "503",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "calm, pool at ref, buy HYPE",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": false,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "503",
+    "regime": "0",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "503",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "pool +30bp, sell HYPE (toxic)",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "629018887499402450452909",
+    "zeroForOne": true,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "3502",
+    "regime": "0",
+    "gapPips": "2999",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "2999",
+    "feeRaw": "3502",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "63033032999999999999"
+   }
+  },
+  {
+   "name": "pool +30bp, buy HYPE (benign)",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "629018887499402450452909",
+    "zeroForOne": false,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "503",
+    "regime": "0",
+    "gapPips": "2999",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "503",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "63033032999999999999"
+   }
+  },
+  {
+   "name": "pool -30bp, buy HYPE (toxic)",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "627134652934223422499523",
+    "zeroForOne": false,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "3503",
+    "regime": "0",
+    "gapPips": "-3000",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "3000",
+    "feeRaw": "3503",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62655965999999999999"
+   }
+  },
+  {
+   "name": "long 8%, sell HYPE worsens skew",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "80000"
+   },
+   "expected": {
+    "fee": "903",
+    "regime": "1",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "903",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "long 8%, buy HYPE improves skew",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": false,
+    "skewPips": "80000"
+   },
+   "expected": {
+    "fee": "103",
+    "regime": "1",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "103",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "short 100%, sell HYPE: clamps to minFee",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "-1000000"
+   },
+   "expected": {
+    "fee": "100",
+    "regime": "1",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "-4497",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "live order -> REBALANCING",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "0",
+    "liveOrder": true
+   },
+   "expected": {
+    "fee": "503",
+    "regime": "1",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "0",
+    "feeRaw": "503",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "pool +300bp, sell HYPE -> DISLOCATED",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "637429023193793323718183",
+    "zeroForOne": true,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "10000",
+    "regime": "2",
+    "gapPips": "29999",
+    "spreadPips": "15",
+    "basisPips": "143",
+    "toxicPips": "29999",
+    "feeRaw": "30502",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "64729834999999999999"
+   }
+  },
+  {
+   "name": "read failed -> FALLBACK",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "0",
+    "readsOk": false
+   },
+   "expected": {
+    "fee": "3000",
+    "regime": "3",
+    "gapPips": "0",
+    "spreadPips": "0",
+    "basisPips": "0",
+    "toxicPips": "0",
+    "feeRaw": "0",
+    "refPriceX18": "0",
+    "oraclePriceX18": "0",
+    "poolPriceX18": "0"
+   }
+  },
+  {
+   "name": "oracle 1.8% off -> DISLOCATED (basis)",
+   "inputs": {
+    "bid": "62844000",
+    "ask": "62845000",
+    "oraclePx": "640000",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "10000",
+    "regime": "2",
+    "gapPips": "0",
+    "spreadPips": "15",
+    "basisPips": "18386",
+    "toxicPips": "0",
+    "feeRaw": "503",
+    "refPriceX18": "62844500000000000000",
+    "oraclePriceX18": "64000000000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  },
+  {
+   "name": "crossed book -> FALLBACK",
+   "inputs": {
+    "bid": "62845000",
+    "ask": "62844000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "3000",
+    "regime": "3",
+    "gapPips": "0",
+    "spreadPips": "0",
+    "basisPips": "0",
+    "toxicPips": "0",
+    "feeRaw": "0",
+    "refPriceX18": "0",
+    "oraclePriceX18": "0",
+    "poolPriceX18": "0"
+   }
+  },
+  {
+   "name": "wide book -> DISLOCATED (spread)",
+   "inputs": {
+    "bid": "62600000",
+    "ask": "62845000",
+    "oraclePx": "628535",
+    "sqrtPriceX96": "628077479304510853325909",
+    "zeroForOne": true,
+    "skewPips": "0"
+   },
+   "expected": {
+    "fee": "10000",
+    "regime": "2",
+    "gapPips": "1945",
+    "spreadPips": "3906",
+    "basisPips": "2088",
+    "toxicPips": "1945",
+    "feeRaw": "3421",
+    "refPriceX18": "62722500000000000000",
+    "oraclePriceX18": "62853500000000000000",
+    "poolPriceX18": "62844499999999999999"
+   }
+  }
+ ]
+}

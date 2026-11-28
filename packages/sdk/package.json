@@ -11,7 +11,9 @@
   "scripts": {
     "build": "tsc --noEmit -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:live": "LIVE=1 vitest run test/live.test.ts --reporter=verbose --silent=false",
+    "gen:abis": "node scripts/gen-abis.mjs"
   },
   "dependencies": {
     "viem": "^2.58.8"
