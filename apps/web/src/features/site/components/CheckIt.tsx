@@ -1,0 +1,108 @@
+import { explorer } from "@counterbook/sdk";
+import { APP_URL, CONTRACT_GROUPS, DOCS_PATH, HYPERCORE_DOCS, REPO_URL, SYSTEM_ADDRESSES } from "../content";
+
+export function CheckIt() {
+  return (
+    <section className="cb-section cb-check" aria-labelledby="check">
+      <div>
+        <h2 className="cb-section-head" id="check">
+          Check it yourself
+        </h2>
+        <p className="cb-lede">
+          Every claim on this page should be checkable. These are the places to look, including the ones that do not exist yet.
+        </p>
+      </div>
+
+      <div>
+        <h3 className="cb-dl-group">Product</h3>
+        <dl className="cb-dl">
+          <div className="cb-dl-row">
+            <dt>App</dt>
+            <dd>
+              <a className="cb-link" href={APP_URL}>
+                app.counterbook.xyz
+              </a>
+            </dd>
+          </div>
+          <div className="cb-dl-row">
+            <dt>
+              Docs
+              <small>Fee function, both control loops, parameters and limits</small>
+            </dt>
+            <dd>
+              <a className="cb-link" href={DOCS_PATH}>
+                counterbook.xyz/docs
+              </a>
+            </dd>
+          </div>
+          <div className="cb-dl-row">
+            <dt>Source code</dt>
+            <dd>
+              <a className="cb-link" href={REPO_URL} rel="noopener noreferrer">
+                github.com/kunal-drall/counterbook
+              </a>
+            </dd>
+          </div>
+        </dl>
+
+        {CONTRACT_GROUPS.map((group) => (
+          <div key={group.chainId}>
+            <h3 className="cb-dl-group">{group.title}</h3>
+            <dl className="cb-dl">
+              {group.contracts.map((c) => {
+                const href = c.address ? explorer.addressUrl(c.address, group.chainId) : null;
+                return (
+                  <div className="cb-dl-row" key={c.name}>
+                    <dt>
+                      <span translate="no">{c.name}</span>
+                      <small>{c.role}</small>
+                    </dt>
+                    <dd>
+                      {c.address && href ? (
+                        <a className="cb-link cb-addr" href={href} rel="noopener noreferrer" translate="no">
+                          {c.address}
+                        </a>
+                      ) : c.address ? (
+                        <code className="cb-addr" translate="no">
+                          {c.address}
+                        </code>
+                      ) : (
+                        <span className="cb-pending">Not deployed yet</span>
+                      )}
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </div>
+        ))}
+
+        <h3 className="cb-dl-group">Addresses the contracts use</h3>
+        <dl className="cb-dl">
+          {SYSTEM_ADDRESSES.map((s) => (
+            <div className="cb-dl-row" key={s.address}>
+              <dt>{s.label}</dt>
+              <dd>
+                <code className="cb-addr" translate="no">
+                  {s.address}
+                </code>
+              </dd>
+            </div>
+          ))}
+          <div className="cb-dl-row">
+            <dt>
+              The book on this page
+              <small>Read in your browser, not through Counterbook</small>
+            </dt>
+            <dd>
+              HyperCore info API, <code className="cb-addr">l2Book</code> for <code className="cb-addr">@107</code> (HYPE/USDC spot).{" "}
+              <a className="cb-link" href={HYPERCORE_DOCS} rel="noopener noreferrer">
+                How HyperEVM reads HyperCore
+              </a>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  );
+}

@@ -127,8 +127,9 @@ export function Mermaid({ chart }: { chart: string }) {
     const el = containerRef.current;
     if (!el || visible) return;
     if (typeof IntersectionObserver === "undefined") {
-      setVisible(true);
-      return;
+      // No observer support: render on the next frame instead of synchronously inside the effect.
+      const frame = requestAnimationFrame(() => setVisible(true));
+      return () => cancelAnimationFrame(frame);
     }
     const observer = new IntersectionObserver(
       (entries) => {
@@ -146,7 +147,7 @@ export function Mermaid({ chart }: { chart: string }) {
   useEffect(() => {
     if (!visible || mode === null) return;
     let cancelled = false;
-    setState((s) => (s.status === "ready" ? s : { status: "loading" }));
+    // "idle" and "loading" render the same (aria-busy); the state moves straight to ready or error.
 
     (async () => {
       try {
