@@ -40,13 +40,27 @@ These properties are enforced by unit, fuzz and invariant tests in `contracts/te
 | Reentrancy | PoolManager lock, plus `nonReentrant` on vault entry points |
 | Licence | Uniswap's PoolManager is under the Business Source License. Mainnet uses Uniswap's listed deployment on 999; a self-deployed PoolManager is used on testnet only. |
 
+## Independent review
+
+Before any deployment, the contracts had one independent review (not a professional audit). It found one high, three medium and three low-severity issues, plus informational notes. Each was confirmed with a proof-of-concept test, fixed, and kept as a regression test in `contracts/test/audit/AuditRegression.t.sol`.
+
+| Finding | Fix |
+|---|---|
+| A redeemer could take full principal while the HyperCore claims were short, leaving the shortfall to the remaining depositors | The redeemer bears its share of a shortfall, and orders never spend HyperCore balances owed to claimants |
+| A deposit in any mix followed by a redemption was a fee-free swap at the reference mid | Deposits are proportional to the vault's composition |
+| Repeated small sweeps could keep the vault locked | Only deposits and crystallisation wait for transfers, the lock ends on observed credit, and sweeps have a cooldown and a minimum size |
+| A recenter could leave zero liquidity, letting anyone move an empty pool's price for free | Recenter never leaves zero liquidity and moves an empty pool to the reference inside its own unlock |
+| Lower-severity items | No double count of funds in transit, the HODL benchmark re-split when the target weight changes, partial claims, no duplicate orders, ceilings on the curator's guard caps, transfer-cost checks, perp size decimals for the oracle price |
+
+The full list, with the test for each fix, is in the contracts README.
+
 ## Limits
 
 What v0 does not do, by design or for now:
 
 - **One pair and one curator per deployment.** A vault factory and multiple curators are <Planned />.
 - **No instant full-value redemption.** The book-leg share of a redemption is an asynchronous claim, paid after the next sweep settles.
-- **Blocked while transfers are in flight.** Deposits, redemptions, recentering and crystallisation revert while a sweep is in transit, or while HyperCore reads fail or a guard is tripped.
+- **Some actions wait for transfers.** Deposits and crystallisation wait while a transfer between HyperEVM and HyperCore is in flight. Redemptions, claims and recentering do not. Every NAV-priced action still reverts while HyperCore reads fail or a price guard is tripped.
 - **No visibility into fills.** CoreWriter actions execute a few seconds later and return nothing to the EVM. The vault infers outcomes from balances, so a rebalance can lag.
 - **Orders may not fill.** Maker orders can rest unfilled or be rejected; urgent IOC orders pay the taker fee.
 - **Fees recapture part of the arbitrage value, not all of it.** A dynamic fee raises the bar for arbitrage against a stale pool; it does not remove loss-versus-rebalancing.
