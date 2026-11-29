@@ -1,0 +1,55 @@
+---
+title: Venues
+description: Why the first mandate runs on HyperEVM, and what another venue must offer before Counterbook runs there.
+---
+
+A Counterbook vault needs two things from the chain it runs on:
+
+- **A reference price the hook can trust inside a swap.** The fee and the vault's NAV are priced from it.
+- **A book the vault can quote on as a maker.** This is where the book leg corrects the vault's exposure.
+
+The first mandate runs on HyperEVM because it is the only place that offers both today. This page records the comparison behind that choice (researched 2026-11-29) and the conditions for adding other venues. Venue support beyond HyperEVM is <Planned />.
+
+## Why HyperEVM first
+
+- **The reference price cannot be moved by a swap.** HyperCore's best bid and offer, read through precompile `0x080e`, is fixed for the whole EVM block. A transaction can't trade against it and then read a different number in the same block. Moving it means trading on HyperCore's book itself.
+- **The deepest book on a chain.** Hyperliquid's spot order book cleared about $5.2B in the 30 days to 2026-11-29 ([DefiLlama](https://defillama.com/protocol/hyperliquid-spot-orderbook)). A deep book is a good price signal and a venue where maker orders actually fill.
+- **Uniswap v4 is officially deployed.** The PoolManager is at `0x12D4Fd9C5DeDd00ab8a0bCe2CF0167bbf94b6B1F` on chain 999 ([Uniswap deployments](https://developers.uniswap.org/docs/protocols/v4/deployments)).
+
+### The costs
+
+- **Orders are asynchronous.** CoreWriter actions run after the EVM block and are delayed a few seconds, and fills are inferred from balances ([Rebalancing](/docs/rebalancing)).
+- **The book leg must be bridged.** Moving funds between HyperEVM and HyperCore takes a later block in each direction.
+- **There is little Uniswap v4 flow on HyperEVM yet.** The v4 PoolManager there held about $2.6K of liquidity on 2026-11-29.
+
+## Venues compared
+
+Uniswap v4 30-day volume is from DefiLlama, 2026-11-29. "Same-EVM book" means a fully on-chain order book in the same EVM as the pool. A hook can read and quote on such a book in the same transaction.
+
+| Venue | Uniswap v4, 30 days | Book for the book leg | Notes |
+|---|---|---|---|
+| **HyperEVM** | little flow | HyperCore spot, about $5.2B a month, outside the EVM | Price fixed per block; orders asynchronous |
+| **Elysium** (Kinetiq's chain, settles to HyperEVM) | about $214M | HyperCore, once its planned read and write upgrade ships | Upgrade not shipped as of 2026-11-29. Reads are attested by Elysium's sequencer, and orders go through a keeper, still asynchronous ([Elysium docs](https://elysium.kinetiq.xyz/docs/trading-on-hypercore-from-elysium)) |
+| **Base** | about $835M | Hanji, about $559M a month on Base | Synchronous place and cancel from contracts ([Hanji contract API](https://docs.hanji.io/for-developers/api/contract-api.md)). Liquidity is concentrated in the venue's own market maker (DefiLlama methodology). No testnet. |
+| **Monad** | about $435M | Kuru, about $322M a month | Clean contract interface: book views, batched place and cancel, post-fill hooks ([Kuru order book](https://docs.kuru.io/contracts/order-book.md)). Books were thin at the touch when read on 2026-11-29. |
+| **Ethereum, Robinhood Chain, Unichain, Arbitrum** | large on Ethereum and Robinhood Chain | none with meaningful depth | Only an oracle-priced version could run here, without a book leg |
+
+## What another venue must provide
+
+A venue is added only when all of these hold:
+
+1. **A manipulation-resistant reference price.** A same-EVM book can be swept inside the same transaction that swaps. A thin book is therefore an attack surface, not a price.
+   - On such a venue the hook needs a second source, such as [Chainlink Data Streams](https://docs.chain.link/data-streams) or [Pyth Pro](https://docs.pyth.network/pro), and must cap how far the book price may sit from it, the same role the perp-oracle basis check plays on HyperEVM.
+2. **Enough depth at the touch** that the vault's maker orders are a meaningful share of the book, without being the whole book.
+3. **Contract-callable maker orders** with cancel, and a way to read fills.
+4. **Official Uniswap v4 deployment** on the chain.
+
+## What changes in the code
+
+The v0 split already isolates the venue:
+
+- **`CoreAgent`** is the only contract that talks to the book.
+- **`HyperCoreReader`** is the only library that reads the reference price.
+- **The mandate constants** live in a deploy-time config.
+
+A new venue means a new agent (for example, a same-EVM book agent with synchronous order results) and a new reader with an oracle guard. The hook's fee function and the vault's NAV, curation and performance-fee logic stay as they are.

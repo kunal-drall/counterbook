@@ -507,7 +507,7 @@ All of this fits easily in a 3M-gas small block. Measure with `forge snapshot`.
 - Vault factory and multiple curators.
 - Lending out idle Core float (action 15, bounded).
 - Bounties for permissionless calls.
-- An `ElysiumCoreAgent` adapter.
+- Venue adapters (see the docs' Venues page): Elysium first, then same-EVM order books such as Hanji on Base and Kuru on Monad, each with an oracle guard (Chainlink Data Streams or Pyth Pro) on the book price, because a same-EVM book can be moved inside the swapping transaction.
 - Aggregator integrations.
 - An audit before taking outside deposits.
 
