@@ -34,9 +34,7 @@ library CoreActions {
         uint128 cloid
     ) internal pure returns (bytes memory) {
         return bytes.concat(
-            VERSION,
-            bytes3(LIMIT_ORDER),
-            abi.encode(asset, isBuy, limitPx, sz, reduceOnly, encodedTif, cloid)
+            VERSION, bytes3(LIMIT_ORDER), abi.encode(asset, isBuy, limitPx, sz, reduceOnly, encodedTif, cloid)
         );
     }
 
@@ -58,7 +56,9 @@ library CoreActions {
         uint64 weiAmount
     ) internal pure returns (bytes memory) {
         return bytes.concat(
-            VERSION, bytes3(SEND_ASSET), abi.encode(destination, subAccount, sourceDex, destinationDex, token, weiAmount)
+            VERSION,
+            bytes3(SEND_ASSET),
+            abi.encode(destination, subAccount, sourceDex, destinationDex, token, weiAmount)
         );
     }
 }

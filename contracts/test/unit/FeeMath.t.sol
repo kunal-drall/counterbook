@@ -57,7 +57,7 @@ contract FeeMathTest is Test {
         FeeMath.Result memory r = FeeMath.quote(
             DeployConfig.mainnetParams(),
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(
                 true, BID, ASK, ORACLE, FeeMath.refSqrtPriceX96(62_844_500, 2, 18, 6), true, 0, false
             )
@@ -75,7 +75,7 @@ contract FeeMathTest is Test {
         FeeMath.Result memory r = FeeMath.quote(
             p,
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(
                 true,
                 155_140_000,
@@ -93,7 +93,7 @@ contract FeeMathTest is Test {
         r = FeeMath.quote(
             DeployConfig.mainnetParams(),
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(
                 true,
                 155_140_000,
@@ -164,7 +164,7 @@ contract FeeMathTest is Test {
         FeeMath.Result memory r = FeeMath.quote(
             DeployConfig.mainnetParams(),
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(true, BID, ASK, ORACLE, s - 1, false, 0, false)
         );
         assertEq(r.gapPips, 0);
@@ -214,7 +214,7 @@ contract FeeMathTest is Test {
         FeeMath.Result memory r = h.quote(
             p,
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(readsOk, bid, ask, oraclePx, sqrtP, zeroForOne, skew, liveOrder)
         );
         if (r.regime == Regime.FALLBACK) {
@@ -245,13 +245,13 @@ contract FeeMathTest is Test {
         FeeMath.Result memory a = FeeMath.quote(
             p,
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(true, BID, ASK, ORACLE, sq, zeroForOne, s1, false)
         );
         FeeMath.Result memory b = FeeMath.quote(
             p,
             3_000,
-            FeeMath.Market(2, 18, 6),
+            FeeMath.Market(2, 2, 18, 6),
             FeeMath.Inputs(true, BID, ASK, ORACLE, sq, zeroForOne, s2, false)
         );
         if (zeroForOne) assertGe(b.fee, a.fee);
@@ -290,6 +290,7 @@ contract FeeMathTest is Test {
     function _market(string memory k) internal view returns (FeeMath.Market memory m) {
         string memory q = string.concat(k, ".market");
         m.szDecimalsBase = uint8(_u(q, ".szDecimalsBase"));
+        m.szDecimalsPerp = uint8(_u(q, ".szDecimalsPerp"));
         m.decimals0 = uint8(_u(q, ".decimals0"));
         m.decimals1 = uint8(_u(q, ".decimals1"));
     }

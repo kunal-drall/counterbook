@@ -68,6 +68,7 @@ abstract contract Fixture is Test {
 
     function setUp() public virtual {
         vm.roll(100);
+        vm.fee(1 gwei); // EVM base fee: prices the HyperCore -> HyperEVM transfer gas the vault checks
         usdc = new MockUSDC();
         cdw = new MockCoreDepositWallet(usdc);
         sim = new HyperCoreSim(usdc, cdw, 107, 159, 150, 0, 2);
@@ -155,6 +156,12 @@ abstract contract Fixture is Test {
         usdc.approve(address(vault), amount1);
         (shares,,) = vault.deposit{value: amount0}(amount0, amount1, 0, user);
         vm.stopPrank();
+    }
+
+    /// @notice Deposits `amount0` of HYPE plus whatever USDC the vault's ratio asks for.
+    function _depositRatio(address user, uint256 amount0) internal returns (uint256 shares) {
+        (,, uint256 used1) = vault.quoteDeposit(amount0, type(uint128).max);
+        shares = _deposit(user, amount0, used1);
     }
 
     /// @notice Exact-input swap through the real PoolManager. Returns the swapper's delta.

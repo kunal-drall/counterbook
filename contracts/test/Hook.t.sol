@@ -125,7 +125,7 @@ contract HookTest is Fixture {
             FeeMath.Result memory r = FeeMath.quote(
                 p,
                 3_000,
-                FeeMath.Market(2, 18, 6),
+                FeeMath.Market(2, 2, 18, 6),
                 FeeMath.Inputs(true, BID, ASK, ORACLE, _poolSqrt(), zeroForOne, skew, false)
             );
             assertEq(quoted, r.fee);
@@ -323,16 +323,23 @@ contract HookTest is Fixture {
         (uint64 baseAfter, uint64 hold) = sim.coreBalance(address(agent), 150);
         assertEq(baseAfter, baseBefore);
         assertEq(hold, 0);
-        // the hook never learns of the rejection directly; it infers it from hold == 0
-        _roll(10);
+        // the hook never learns of the rejection; nothing changed, so it can't tell a rejection from
+        // an order still on its way and waits out ttlBlocks before sending anything new (audit I-1)
         sim.setMarket(
             uint64(uint256(BID) * 99 / 100),
             uint64(uint256(ASK) * 99 / 100),
             uint64(uint256(ORACLE) * 99 / 100)
         );
+        _roll(10);
+        uint256 n0 = sim.coreWriter().count();
+        hook.poke();
+        assertEq(sim.coreWriter().count(), n0);
+        assertEq(hook.liveOrder().cloid, lo.cloid);
+        _roll(21);
         vm.expectEmit(true, false, false, true, address(hook));
         emit ICounterbookHook.MakerOrderCancelled(lo.cloid, 3);
         hook.poke();
+        assertTrue(hook.liveOrder().cloid != lo.cloid);
     }
 
     function test_ttlCancel() public {
@@ -350,12 +357,20 @@ contract HookTest is Fixture {
         hook.poke();
         (,, bytes memory data) = sim.coreWriter().actionAt(n0);
         assertEq(data, CoreActions.cancelByCloid(10_107, lo.cloid));
-        assertEq(hook.liveOrder().cloid, 0);
+        // the record stays until HyperCore shows the order gone (audit I-1)
+        assertEq(hook.liveOrder().cloid, lo.cloid);
+        assertEq(hook.cancelSentBlock(), _bn());
         _roll(2);
         sim.process();
         assertEq(sim.cancels(), 1);
         (, uint64 hold) = sim.coreBalance(address(agent), 150);
         assertEq(hold, 0);
+        // next loop: the cancel landed, the record clears and a replacement goes out
+        _roll(10);
+        hook.poke();
+        ICounterbookHook.LiveOrder memory lo2 = hook.liveOrder();
+        assertTrue(lo2.cloid != 0 && lo2.cloid != lo.cloid);
+        assertEq(hook.cancelSentBlock(), 0);
     }
 
     function test_repriceCancel() public {
@@ -458,7 +473,7 @@ contract HookTest is Fixture {
         _seed();
         _moveRef(99, 100);
         _roll(20);
-        _deposit(bob, 2_000 ether, 0); // new idle HYPE -> the Core float is below target
+        _depositRatio(bob, 2_000 ether); // new idle -> the Core float is below target
         vault.sweep(); // bridges to Core and sets the transit window
         uint256 n0 = sim.coreWriter().count();
         hook.poke();

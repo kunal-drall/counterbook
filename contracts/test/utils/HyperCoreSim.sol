@@ -47,6 +47,9 @@ contract HyperCoreSim {
     uint8 public immutable szDec;
 
     uint256 public delayBlocks = 2;
+    /// @notice When true, cancels are dropped (a cancel that never lands on HyperCore).
+    bool public dropCancels;
+    uint256 public droppedCancels;
 
     uint8 internal constant K_ACTION = 1;
     uint8 internal constant K_BRIDGE_BASE = 2;
@@ -119,6 +122,10 @@ contract HyperCoreSim {
 
     function setDelay(uint256 blocks_) external {
         delayBlocks = blocks_;
+    }
+
+    function setDropCancels(bool d) external {
+        dropCancels = d;
     }
 
     function setMarket(uint64 bid, uint64 ask, uint64 oraclePx) external {
@@ -227,6 +234,10 @@ contract HyperCoreSim {
             _limit(user, isBuy, px, sz, tif, cloid);
         } else if (id == 11) {
             (, uint128 cloid) = abi.decode(payload, (uint32, uint128));
+            if (dropCancels) {
+                droppedCancels++;
+                return;
+            }
             for (uint256 i = 0; i < orders.length; i++) {
                 Order storage o = orders[i];
                 if (o.live && o.user == user && o.cloid == cloid) {
@@ -283,7 +294,10 @@ contract HyperCoreSim {
             restedOrders++;
         } else if (tif == 3) {
             if (!crosses) return;
-            _settleFill(user, isBuy, uint64(isBuy ? ask8 : bid8), sz, false);
+            uint64 fillPx = uint64(isBuy ? ask8 : bid8);
+            (uint64 total, uint64 hold) = coreBalance(user, isBuy ? tokenQuote : tokenBase);
+            if (total - hold < _lockAmount(isBuy, fillPx, sz)) return; // not enough free balance: rejected
+            _settleFill(user, isBuy, fillPx, sz, false);
             iocFills++;
         }
     }

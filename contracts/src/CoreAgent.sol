@@ -68,9 +68,16 @@ contract CoreAgent is ICoreAgent {
     }
 
     /// @dev Deployed by the vault in its constructor, so `vault = msg.sender`.
-    constructor(address hook_, MandateConfig memory cfg, uint32 maxOrderDeviation_, uint64 coreHypeReserveWei_) {
+    constructor(
+        address hook_,
+        MandateConfig memory cfg,
+        uint32 maxOrderDeviation_,
+        uint64 coreHypeReserveWei_
+    ) {
         Mandate.validate(cfg);
-        if (hook_ == address(0) || maxOrderDeviation_ == 0 || maxOrderDeviation_ > 500_000) revert InvalidConfig();
+        if (hook_ == address(0) || maxOrderDeviation_ == 0 || maxOrderDeviation_ > 500_000) {
+            revert InvalidConfig();
+        }
         hook = hook_;
         vault = msg.sender;
         spotAsset = cfg.spotAsset;
@@ -115,7 +122,9 @@ contract CoreAgent is ICoreAgent {
         _checkPriceBand(limitPx, szDec);
         _checkFreeBalance(isBuy, limitPx, sz);
 
-        _send(CoreActions.LIMIT_ORDER, CoreActions.limitOrder(spotAsset, isBuy, limitPx, sz, false, tif, cloid));
+        _send(
+            CoreActions.LIMIT_ORDER, CoreActions.limitOrder(spotAsset, isBuy, limitPx, sz, false, tif, cloid)
+        );
     }
 
     /// @inheritdoc ICoreAgent
@@ -133,7 +142,9 @@ contract CoreAgent is ICoreAgent {
         uint64 token = base ? tokenBase : tokenQuote;
         _send(
             CoreActions.SEND_ASSET,
-            CoreActions.sendAsset(destination, address(0), CoreActions.SPOT_DEX, CoreActions.SPOT_DEX, token, weiAmount)
+            CoreActions.sendAsset(
+                destination, address(0), CoreActions.SPOT_DEX, CoreActions.SPOT_DEX, token, weiAmount
+            )
         );
     }
 

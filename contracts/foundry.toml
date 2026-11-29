@@ -18,7 +18,8 @@ runs = 1000
 [invariant]
 runs = 256
 depth = 64
-fail_on_revert = false
+# every handler call wraps protocol calls in try/catch, so any revert is a handler or harness bug
+fail_on_revert = true
 
 [profile.ci.fuzz]
 runs = 10000

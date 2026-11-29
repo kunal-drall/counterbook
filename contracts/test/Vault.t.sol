@@ -44,11 +44,31 @@ contract VaultTest is Fixture {
         assertGe(vault.pricePerShare(), ppsBefore);
     }
 
-    function test_singleSidedDepositValuedAtReference() public {
-        _deposit(alice, HYPE_IN, USDC_IN);
-        uint256 sharesHype = _deposit(bob, 1 ether, 0);
-        uint256 sharesUsdc = _deposit(bob, 0, 62_844_500);
-        assertApproxEqRel(sharesHype, sharesUsdc, 1e12);
+    function test_depositIsProportionalAndRefundsExcess() public {
+        _deposit(alice, HYPE_IN, USDC_IN); // composition 1000 HYPE : 62,844.5 USDC
+        vm.deal(bob, 60 ether);
+        usdc.mint(bob, 10_000e6);
+        vm.startPrank(bob);
+        usdc.approve(address(vault), type(uint256).max);
+        // HYPE is the limiting side: only 628.445 USDC of the 10,000 offered is taken
+        (uint256 qShares, uint256 q0, uint256 q1) = vault.quoteDeposit(10 ether, 10_000e6);
+        (uint256 shares, uint256 used0, uint256 used1) =
+            vault.deposit{value: 10 ether}(10 ether, 10_000e6, 0, bob);
+        assertEq(shares, qShares);
+        assertEq(used0, q0);
+        assertEq(used1, q1);
+        assertEq(used0, 10 ether);
+        assertApproxEqAbs(used1, 628_445_000, 1);
+        assertEq(usdc.balanceOf(bob), 10_000e6 - used1);
+        // USDC is the limiting side: the unused HYPE comes back
+        uint256 ethBefore = bob.balance;
+        (, uint256 u0,) = vault.deposit{value: 50 ether}(50 ether, 62_844_500, 0, bob);
+        assertApproxEqAbs(u0, 1 ether, 1e3);
+        assertEq(ethBefore - bob.balance, u0);
+        // a single-sided deposit into a two-sided vault mints nothing
+        vm.expectRevert(CounterbookVault.Slippage.selector);
+        vault.deposit{value: 1 ether}(1 ether, 0, 0, bob);
+        vm.stopPrank();
     }
 
     function test_depositRejections() public {
@@ -69,9 +89,11 @@ contract VaultTest is Fixture {
 
     function test_nativeExcludedFromNavDuringDeposit() public {
         _deposit(alice, HYPE_IN, USDC_IN);
-        // a large HYPE deposit must not price itself into NAV (would dilute the depositor)
-        uint256 shares = _deposit(bob, 500 ether, 0);
-        assertApproxEqRel(shares, 500 * 62.8445e18, 1e12);
+        uint256 supply = vault.totalSupply();
+        // 500 HYPE is half the vault's base: half the supply again. If msg.value were priced into
+        // NAV the depositor would get a third instead.
+        uint256 shares = _depositRatio(bob, 500 ether);
+        assertApproxEqRel(shares, supply / 2, 1e12);
     }
 
     // ================================================================== guards (I6)
@@ -108,6 +130,18 @@ contract VaultTest is Fixture {
         }
     }
 
+    function _expectReverts(uint256 mask, bytes4 err) internal {
+        bytes[4] memory calls = _guardedActions();
+        for (uint256 i = 0; i < 4; i++) {
+            if (mask & (1 << i) == 0) continue;
+            vm.deal(alice, 1 ether);
+            vm.prank(alice);
+            (bool ok, bytes memory ret) = address(vault).call{value: i == 0 ? 1 ether : 0}(calls[i]);
+            assertFalse(ok, "guarded action succeeded");
+            assertEq(bytes4(ret), err, "wrong guard error");
+        }
+    }
+
     function test_guardsRevertOnBasisSpreadGapTransit() public {
         _seed();
         _roll(100_000);
@@ -116,14 +150,26 @@ contract VaultTest is Fixture {
         sim.setMarket(62_600_000, 63_000_000, 628_000); // spread 64 bp > 30 bp
         _expectAllRevert(VaultLib.SpreadTooWide.selector);
         sim.setMarket(BID, ASK, ORACLE);
-        _arbTo(FeeMath.refSqrtPriceX96(FeeMath.bboMid(BID, ASK) * 1006 / 1000, 2, 18, 6)); // gap 60 bp > 50 bp
-        _expectAllRevert(VaultLib.GapTooWide.selector);
-        _arbToRef();
-        _deposit(bob, 2_000 ether, 0);
-        vault.sweep(); // opens the transit window
-        _expectAllRevert(VaultLib.InTransit.selector);
-        _roll(5);
-        _deposit(bob, 1 ether, 0); // window over
+        // gap 60 bp > 50 bp with the pool inside the position: deposit, redeem, crystallize revert;
+        // recenter realigns the pool to the reference instead (audit M-3)
+        _arbTo(FeeMath.refSqrtPriceX96(FeeMath.bboMid(BID, ASK) * 1006 / 1000, 2, 18, 6));
+        _expectReverts(1 | 2 | 8, VaultLib.GapTooWide.selector);
+        vault.recenter();
+        assertEq(_poolSqrt(), _refSqrt(BID, ASK));
+        // a sweep in flight locks deposits and crystallize only; redemptions go through (audit M-2)
+        _depositRatio(bob, 2_000 ether);
+        vault.sweep();
+        assertTrue(vault.inTransit());
+        _expectReverts(1 | 8, VaultLib.InTransit.selector);
+        vm.prank(alice);
+        vault.redeem(1e18, 0, 0, alice);
+        // the lock ends when HyperCore shows the credit, before the window's deadline
+        _roll(2);
+        sim.process();
+        (,, uint64 until) = vault.transitState();
+        assertLt(_bn(), until);
+        assertFalse(vault.inTransit());
+        _depositRatio(bob, 1 ether);
     }
 
     // ================================================================== redeem / claim
@@ -140,8 +186,9 @@ contract VaultTest is Fixture {
 
         assertEq(alice.balance - eth0, out0);
         assertEq(usdc.balanceOf(alice), out1);
-        // the claim is the redeemer's share of the Core float
-        assertApproxEqRel(claim0, n0.core0 * half / supply, 1e9);
+        // the claim is the redeemer's share of the Core float, minus the Core HYPE reserve
+        uint256 reserveEvm = uint256(agent.coreHypeReserveWei()) * 1e10;
+        assertApproxEqRel(claim0, (n0.core0 - reserveEvm) * half / supply, 1e9);
         assertApproxEqRel(claim1, n0.core1 * half / supply, 1e9);
         // EVM legs are the pool principal + idle share; total value matches NAV share within rounding
         uint256 valueOut =
@@ -161,11 +208,17 @@ contract VaultTest is Fixture {
         uint256 shares = _seed();
         vm.prank(alice);
         (,, uint256 claim0, uint256 claim1) = vault.redeem(shares / 4, 0, 0, alice);
+        // claims are paid per token as far as EVM balances reach (audit L-3): part of the HYPE now
         vm.prank(alice);
-        vm.expectRevert(CounterbookVault.ClaimNotReady.selector);
-        vault.claim(alice);
+        (uint256 p0, uint256 p1) = vault.claim(alice);
+        assertLt(p0, claim0);
+        assertLt(p1, claim1);
+        (uint256 r0, uint256 r1, bool readyNow) = vault.claimOf(alice);
+        assertEq(r0, claim0 - p0);
+        assertEq(r1, claim1 - p1);
+        assertFalse(readyNow);
 
-        _roll(1);
+        _roll(20);
         vault.sweep(); // action 13 for both tokens, claims shortfall first
         assertTrue(vault.inTransit());
         _roll(5);
@@ -178,10 +231,10 @@ contract VaultTest is Fixture {
         uint256 usdc0 = usdc.balanceOf(alice);
         vm.prank(alice);
         (uint256 a0, uint256 a1) = vault.claim(alice);
-        assertEq(a0, claim0);
-        assertEq(a1, claim1);
-        assertEq(alice.balance - eth0, claim0);
-        assertEq(usdc.balanceOf(alice) - usdc0, claim1);
+        assertEq(p0 + a0, claim0);
+        assertEq(p1 + a1, claim1);
+        assertEq(alice.balance - eth0, a0);
+        assertEq(usdc.balanceOf(alice) - usdc0, a1);
         (uint256 c0, uint256 c1,) = vault.claimOf(alice);
         assertEq(c0 + c1, 0);
         vm.prank(alice);
@@ -197,7 +250,7 @@ contract VaultTest is Fixture {
         // free HYPE to send either, so the sweep moves nothing rather than sending a doomed action
         (uint64 hb,) = sim.coreBalance(address(agent), 150);
         sim.setCoreBalance(address(agent), 150, hb, hb);
-        _roll(1);
+        _roll(20);
         vm.expectRevert(VaultLib.NothingToSweep.selector);
         vault.sweep();
         assertEq(sim.coreWriter().count(), 0);
@@ -254,12 +307,20 @@ contract VaultTest is Fixture {
         assertEq(t1, 12_568_900_000);
         Nav memory n = vault.nav();
         assertEq(n.transit0, 200 ether);
-        _roll(5);
+        uint256 pps0 = vault.pricePerShare();
+        _roll(2);
         sim.process();
+        // credited: counted once, on HyperCore, while the window is still open (audit L-1)
         n = vault.nav();
         assertEq(n.transit0, 0);
+        assertEq(n.transit1, 0);
         assertEq(n.core0, 200 ether);
         assertEq(n.core1, 12_568_900_000);
+        assertEq(vault.pricePerShare(), pps0);
+        assertFalse(vault.inTransit());
+        vm.expectRevert(VaultLib.SweepCooldown.selector);
+        vault.sweep();
+        _roll(20);
         vm.expectRevert(VaultLib.NothingToSweep.selector);
         vault.sweep();
     }
@@ -288,6 +349,7 @@ contract VaultTest is Fixture {
         vm.prank(alice);
         (,, uint256 claim0, uint256 claim1) = vault.redeem(shares / 2, 0, 0, alice);
         // after the sweep brings the claim amounts back, a recenter must not deploy them
+        _roll(20);
         vault.sweep();
         _roll(10);
         sim.process();
@@ -301,19 +363,18 @@ contract VaultTest is Fixture {
     function test_recenterFundsClaimShortfallFromPosition() public {
         uint256 shares = _seed();
         vm.prank(alice);
-        (,, uint256 claim0, uint256 claim1) = vault.redeem(shares / 2, 0, 0, alice);
-        // Core cannot pay (all held), so the only source is the pool leg: a recenter must reserve
-        // the claims out of the liquidity it removes instead of redeploying it
-        (uint64 hb,) = sim.coreBalance(address(agent), 150);
-        (uint64 qb,) = sim.coreBalance(address(agent), 0);
-        sim.setCoreBalance(address(agent), 150, hb, hb);
-        sim.setCoreBalance(address(agent), 0, qb, qb);
+        (,, uint256 claim0,) = vault.redeem(shares / 2, 0, 0, alice);
+        // HyperCore no longer holds the HYPE (sold), so the pool leg is the only source: a recenter
+        // must reserve the claim out of the liquidity it removes instead of redeploying it
+        sim.setCoreBalance(address(agent), 150, agent.coreHypeReserveWei(), 0);
         _roll(10);
         vault.recenter();
         assertGe(address(vault).balance, claim0);
-        assertGe(usdc.balanceOf(address(vault)), claim1);
+        (,, uint128 liq) = vault.position();
+        assertGt(liq, 0);
         vm.prank(alice);
-        vault.claim(alice);
+        (uint256 a0,) = vault.claim(alice);
+        assertEq(a0, claim0);
     }
 
     // ================================================================== performance fee

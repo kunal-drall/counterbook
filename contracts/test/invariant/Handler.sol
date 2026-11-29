@@ -96,6 +96,13 @@ contract Handler is Test {
         return (true, navX18 * 1e18 / supply);
     }
 
+    /// @dev I7 tolerance: NAV values the position at the reference with floor rounding, so one
+    /// operation can move NAV by up to ~1 raw unit of each token (1e-6 USDC dominates). In PPS
+    /// (human quote * 1e18 per share) that is 2e12 * 1e18 / supply, plus 2 for the division.
+    function _ppsTol() internal view returns (uint256) {
+        return 2e12 * 1e18 / vault.totalSupply() + 2;
+    }
+
     function _arb() internal {
         uint160 target = FeeMath.refSqrtPriceX96(FeeMath.bboMid(bid, ask), 2, 18, 6);
         (uint160 sqrtP,,,) = manager.getSlot0(key.toId());
@@ -115,9 +122,8 @@ contract Handler is Test {
     function deposit(uint256 actorSeed, uint256 a0, uint256 a1) external {
         calls++;
         address actor = actors[actorSeed % 3];
-        a0 = bound(a0, 0, 200 ether);
-        a1 = bound(a1, 0, 15_000e6);
-        if (a0 + a1 == 0) a0 = 1 ether;
+        a0 = bound(a0, 1e15, 200 ether);
+        a1 = bound(a1, 1e3, 15_000e6);
         vm.deal(actor, actor.balance + a0);
         usdc.mint(actor, a1);
         (bool okBefore, uint256 ppsBefore) = _ppsX18();
@@ -125,7 +131,7 @@ contract Handler is Test {
         usdc.approve(address(vault), a1);
         try vault.deposit{value: a0}(a0, a1, 0, actor) returns (uint256 sh, uint256, uint256) {
             (bool okAfter, uint256 ppsAfter) = _ppsX18();
-            if (okBefore && okAfter && ppsAfter + 2 < ppsBefore) {
+            if (okBefore && okAfter && ppsAfter + _ppsTol() < ppsBefore) {
                 ghostPpsDropped = true;
                 console2.log("deposit drop", ppsBefore, ppsAfter);
                 console2.log("a0 a1 shares", a0, a1, sh);
@@ -146,7 +152,7 @@ contract Handler is Test {
         Nav memory nb = vault.nav();
         try vault.redeem(shares, 0, 0, actor) returns (uint256 o0, uint256 o1, uint256 c0, uint256 c1) {
             (bool okAfter, uint256 ppsAfter) = _ppsX18();
-            if (okBefore && okAfter && vault.totalSupply() > 1e15 && ppsAfter + 2 < ppsBefore) {
+            if (okBefore && okAfter && vault.totalSupply() > 1e15 && ppsAfter + _ppsTol() < ppsBefore) {
                 ghostPpsDropped = true;
                 Nav memory na = vault.nav();
                 console2.log("redeem drop", ppsBefore, ppsAfter);
@@ -251,6 +257,60 @@ contract Handler is Test {
         ask = bid + uint64(uint256(bid) / 60_000) + 1;
         sim.setMarket(bid, ask, uint64(uint256(bid) / 100));
         _arb();
+    }
+
+    /// @dev Audit H-1 path: a resting maker order, a large redemption that claims the held funds,
+    /// then the order fills; the redemption must not move value from the remaining holders.
+    function restingThenRedeem(uint256 actorSeed, uint256 fracSeed) external {
+        calls++;
+        try hook.poke() {} catch {}
+        vm.roll(_bn() + 2);
+        sim.process();
+        address actor = actors[actorSeed % 3];
+        uint256 bal = vault.balanceOf(actor);
+        if (bal != 0) {
+            uint256 shares = bal * bound(fracSeed, 50, 100) / 100;
+            (bool okBefore, uint256 ppsBefore) = _ppsX18();
+            vm.prank(actor);
+            try vault.redeem(shares, 0, 0, actor) {
+                (bool okAfter, uint256 ppsAfter) = _ppsX18();
+                if (okBefore && okAfter && vault.totalSupply() > 1e15 && ppsAfter + _ppsTol() < ppsBefore) {
+                    ghostPpsDropped = true;
+                    console2.log("RTR first redeem drop", ppsBefore, ppsAfter);
+                }
+            } catch {}
+        }
+        uint128 cloid = hook.liveOrder().cloid;
+        if (cloid != 0 && sim.findOrder(cloid) != type(uint256).max) sim.fillCloid(cloid);
+        // another holder redeems after the fill (the deficit case)
+        address other = actors[(actorSeed % 3 + 1) % 3];
+        uint256 obal = vault.balanceOf(other);
+        if (obal != 0) {
+            (bool okB, uint256 pB) = _ppsX18();
+            vm.prank(other);
+            Nav memory nb = vault.nav();
+            try vault.redeem(obal / 2 + 1, 0, 0, other) returns (
+                uint256 o0, uint256 o1, uint256 c0, uint256 c1
+            ) {
+                (bool okA, uint256 pA) = _ppsX18();
+                if (okB && okA && vault.totalSupply() > 1e15 && pA + _ppsTol() < pB) {
+                    ghostPpsDropped = true;
+                    Nav memory na = vault.nav();
+                    console2.log("RTR second redeem drop", pB, pA);
+                    console2.log("out/claim0", o0, c0);
+                    console2.log("out/claim1", o1, c1);
+                    console2.log("claims0 b/a", nb.claims0, na.claims0);
+                    console2.log("core0 b/a", nb.core0, na.core0);
+                    console2.log("evm0 b/a", nb.evm0, na.evm0);
+                    console2.log("pool0 b/a", nb.pool0, na.pool0);
+                    console2.log("claims1 b/a", nb.claims1, na.claims1);
+                    console2.log("core1 b/a", nb.core1, na.core1);
+                    console2.log("evm1 b/a", nb.evm1, na.evm1);
+                    console2.log("pool1 b/a", nb.pool1, na.pool1);
+                    console2.log("transit b", nb.transit0, nb.transit1);
+                }
+            } catch {}
+        }
     }
 
     // ------------------------------------------------------------------ attacks / guard probes

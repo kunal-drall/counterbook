@@ -21,7 +21,7 @@ contract InvariantsTest is Fixture {
         _seed();
         handler = new Handler(IPoolManager(address(manager)), swapRouter, hook, vault, sim, usdc, curator);
         targetContract(address(handler));
-        bytes4[] memory selectors = new bytes4[](18);
+        bytes4[] memory selectors = new bytes4[](19);
         selectors[0] = Handler.deposit.selector;
         selectors[1] = Handler.redeem.selector;
         selectors[2] = Handler.claim.selector;
@@ -40,6 +40,7 @@ contract InvariantsTest is Fixture {
         selectors[15] = Handler.attackAddLiquidity.selector;
         selectors[16] = Handler.attackAgent.selector;
         selectors[17] = Handler.curatorPropose.selector;
+        selectors[18] = Handler.restingThenRedeem.selector;
         targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
     }
 

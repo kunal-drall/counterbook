@@ -62,6 +62,7 @@ function toArgs(doc: Json, v: Json): { params: FeeParams; inputs: FeeInputs } {
     liveOrder: i.liveOrder === undefined ? false : toBool(i.liveOrder),
     readFailed: !readsOk,
     ...(market.szDecimalsBase !== undefined ? { szDecimalsBase: Number(market.szDecimalsBase) } : {}),
+    ...(market.szDecimalsPerp !== undefined ? { szDecimalsPerp: Number(market.szDecimalsPerp) } : {}),
     ...(market.decimals0 !== undefined ? { decimals0: Number(market.decimals0) } : {}),
     ...(market.decimals1 !== undefined ? { decimals1: Number(market.decimals1) } : {}),
   };

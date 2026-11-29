@@ -13,7 +13,7 @@ import {Params, Regime} from "../interfaces/CounterbookTypes.sol";
 ///
 /// Units:
 ///  - bid / ask: HyperCore spot price units, human * 10^(8 - szDecimalsBase).
-///  - oraclePx: HyperCore perp price units, human * 10^(6 - szDecimalsBase).
+///  - oraclePx: HyperCore perp price units, human * 10^(6 - szDecimalsPerp).
 ///  - X18: human quote-per-base * 1e18 (e.g. USDC per HYPE).
 ///  - pips: 1e-6. skewPips is the vault skew as a 1e6-scaled signed fraction.
 ///
@@ -22,7 +22,7 @@ import {Params, Regime} from "../interfaces/CounterbookTypes.sol";
 ///     regime = FALLBACK, fee = fallbackFee, every reported metric = 0. Stop.
 ///  1. bboMid         = (bid + ask) / 2
 ///  2. refPriceX18    = bboMid * 1e18 / 10^(8 - szDecimalsBase)
-///  3. oraclePriceX18 = oraclePx * 1e18 / 10^(6 - szDecimalsBase)
+///  3. oraclePriceX18 = oraclePx * 1e18 / 10^(6 - szDecimalsPerp)
 ///  4. poolPriceX18   = poolPriceX18(sqrtPriceX96, decimals0, decimals1)   (see below)
 ///  5. gapPips        = (int(poolPriceX18) - int(refPriceX18)) * 1e6 / int(refPriceX18)
 ///  6. spreadPips     = (ask - bid) * 1e6 / bboMid
@@ -48,7 +48,8 @@ library FeeMath {
     uint256 private constant Q192 = 1 << 192;
 
     struct Market {
-        uint8 szDecimalsBase; // must be <= 6
+        uint8 szDecimalsBase; // spot szDecimals of the base, must be <= 6
+        uint8 szDecimalsPerp; // szDecimals of the perp behind the oracle price, must be <= 6
         uint8 decimals0; // EVM decimals of currency0
         uint8 decimals1; // EVM decimals of currency1
     }
@@ -91,7 +92,7 @@ library FeeMath {
 
         uint256 mid = bboMid(i.bid, i.ask);
         r.refPriceX18 = mid * 1e18 / (10 ** (8 - uint256(m.szDecimalsBase)));
-        r.oraclePriceX18 = oraclePriceX18(i.oraclePx, m.szDecimalsBase);
+        r.oraclePriceX18 = oraclePriceX18(i.oraclePx, m.szDecimalsPerp);
         r.poolPriceX18 = poolPriceX18(i.sqrtPriceX96, m.decimals0, m.decimals1);
 
         r.gapPips = (int256(r.poolPriceX18) - int256(r.refPriceX18)) * PIPS / int256(r.refPriceX18);
@@ -137,9 +138,9 @@ library FeeMath {
         return bboMid(bid, ask) * 1e18 / (10 ** (8 - uint256(szDecimalsBase)));
     }
 
-    /// @notice oraclePx * 1e18 / 10^(6 - szDecimalsBase).
-    function oraclePriceX18(uint64 oraclePx, uint8 szDecimalsBase) internal pure returns (uint256) {
-        return uint256(oraclePx) * 1e18 / (10 ** (6 - uint256(szDecimalsBase)));
+    /// @notice oraclePx * 1e18 / 10^(6 - szDecimalsPerp).
+    function oraclePriceX18(uint64 oraclePx, uint8 szDecimalsPerp) internal pure returns (uint256) {
+        return uint256(oraclePx) * 1e18 / (10 ** (6 - uint256(szDecimalsPerp)));
     }
 
     /// @notice Human quote-per-base price of a v4 pool, 1e18-scaled.
@@ -150,7 +151,11 @@ library FeeMath {
     ///       priceX18 = mulDiv(q, 1e18 * 10^(decimals0 - decimals1), 2^128)
     ///   else:
     ///       priceX18 = mulDiv(q, 1e18, 2^128) / 10^(decimals1 - decimals0)
-    function poolPriceX18(uint160 sqrtPriceX96, uint8 decimals0, uint8 decimals1) internal pure returns (uint256) {
+    function poolPriceX18(uint160 sqrtPriceX96, uint8 decimals0, uint8 decimals1)
+        internal
+        pure
+        returns (uint256)
+    {
         uint256 q = FullMath.mulDiv(sqrtPriceX96, sqrtPriceX96, Q64);
         if (decimals0 >= decimals1) {
             return FullMath.mulDiv(q, 1e18 * (10 ** (uint256(decimals0) - uint256(decimals1))), Q128);
@@ -169,7 +174,8 @@ library FeeMath {
         pure
         returns (uint160)
     {
-        int256 e = int256(uint256(decimals1)) - int256(uint256(decimals0)) - (8 - int256(uint256(szDecimalsBase)));
+        int256 e = int256(uint256(decimals1)) - int256(uint256(decimals0))
+            - (8 - int256(uint256(szDecimalsBase)));
         uint256 s;
         if (e < 0) {
             s = Math.sqrt(FullMath.mulDiv(mid, Q192, 10 ** uint256(-e)));
@@ -194,7 +200,11 @@ library FeeMath {
     /// @notice Vault skew as a 1e6 fraction: (value0 * 1e6 - targetWeight * nav) / nav,
     /// truncated toward zero and clamped to [-1e6, 1e6]; 0 when nav == 0.
     /// > 0 means long base relative to `targetWeight`.
-    function skewPips(uint256 value0X18_, uint256 navX18, uint32 targetWeight) internal pure returns (int256 s) {
+    function skewPips(uint256 value0X18_, uint256 navX18, uint32 targetWeight)
+        internal
+        pure
+        returns (int256 s)
+    {
         if (navX18 == 0) return 0;
         s = (int256(value0X18_) * PIPS - int256(uint256(targetWeight)) * int256(navX18)) / int256(navX18);
         if (s > PIPS) s = PIPS;

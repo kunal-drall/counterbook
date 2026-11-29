@@ -36,7 +36,9 @@ library ParamsLib {
                 || b.maxCoreFloat > ABS_MAX_CORE_FLOAT || b.maxOrderFraction == 0
                 || b.maxOrderFraction > ABS_MAX_ORDER_FRACTION || b.minCooldownBlocks == 0
                 || b.maxPerfFee > ABS_MAX_PERF_FEE || b.protocolPerfFee > ABS_MAX_PROTOCOL_PERF_FEE
-                || uint256(b.protocolPerfFee) + uint256(b.curatorPerfFee) > b.maxPerfFee
+                || uint256(b.protocolPerfFee) + uint256(b.curatorPerfFee) > b.maxPerfFee || b.maxBasisCap == 0
+                || b.maxBasisCap > MAX_CAP_PIPS || b.maxSpreadCap == 0 || b.maxSpreadCap > MAX_CAP_PIPS
+                || b.maxGapCap == 0 || b.maxGapCap > MAX_CAP_PIPS
         ) revert InvalidBounds();
     }
 
@@ -48,7 +50,9 @@ library ParamsLib {
         if (p.alpha > b.maxAlpha) revert InvalidParams(3);
         if (p.beta > b.maxBeta) revert InvalidParams(4);
         if (p.gamma > b.maxGamma) revert InvalidParams(5);
-        if (p.targetWeight < MIN_TARGET_WEIGHT || p.targetWeight > MAX_TARGET_WEIGHT) revert InvalidParams(6);
+        if (p.targetWeight < MIN_TARGET_WEIGHT || p.targetWeight > MAX_TARGET_WEIGHT) {
+            revert InvalidParams(6);
+        }
         if (p.rangeHalfWidth < MIN_RANGE_HALF_WIDTH || p.rangeHalfWidth > MAX_RANGE_HALF_WIDTH) {
             revert InvalidParams(7);
         }
@@ -59,8 +63,10 @@ library ParamsLib {
         if (p.offsetTicks > MAX_OFFSET_TICKS) revert InvalidParams(12);
         if (p.ttlBlocks == 0) revert InvalidParams(13);
         if (p.cooldownBlocks < b.minCooldownBlocks) revert InvalidParams(14);
-        if (p.basisCap == 0 || p.basisCap > MAX_CAP_PIPS) revert InvalidParams(15);
-        if (p.spreadCap == 0 || p.spreadCap > MAX_CAP_PIPS) revert InvalidParams(16);
-        if (p.gapCap == 0 || p.gapCap > MAX_CAP_PIPS) revert InvalidParams(17);
+        // The dislocation caps also gate every vault action, so the curator can't disable them:
+        // each is bounded by an immutable ceiling (audit I-2).
+        if (p.basisCap == 0 || p.basisCap > b.maxBasisCap) revert InvalidParams(15);
+        if (p.spreadCap == 0 || p.spreadCap > b.maxSpreadCap) revert InvalidParams(16);
+        if (p.gapCap == 0 || p.gapCap > b.maxGapCap) revert InvalidParams(17);
     }
 }

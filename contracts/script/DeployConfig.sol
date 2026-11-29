@@ -48,7 +48,8 @@ library DeployConfig {
             weiDecimalsQuote: 8,
             decimals0: 18,
             decimals1: 6,
-            tickSpacing: TICK_SPACING
+            tickSpacing: TICK_SPACING,
+            szDecimalsPerp: 2 // HYPE perp (oraclePx scale 10^(6 - 2), checked against live reads)
         });
     }
 
@@ -103,7 +104,10 @@ library DeployConfig {
             protocolPerfFee: 50_000, // 5%
             curatorPerfFee: 100_000, // 10%
             paramDelayBlocks: 86_400, // ~24 h of 1 s blocks
-            crystallizeEveryBlocks: 86_400
+            crystallizeEveryBlocks: 86_400,
+            maxBasisCap: 20_000, // basisCap <= 200 bp
+            maxSpreadCap: 10_000, // spreadCap <= 100 bp
+            maxGapCap: 50_000 // gapCap <= 500 bp
         });
     }
 
@@ -112,6 +116,9 @@ library DeployConfig {
         b = mainnetBounds();
         b.paramDelayBlocks = 300; // ~5 min, visible on-chain at deploy
         b.crystallizeEveryBlocks = 300;
+        b.maxBasisCap = 250_000;
+        b.maxSpreadCap = 250_000;
+        b.maxGapCap = 250_000;
     }
 
     // ------------------------------------------------------------------ hook / vault constants

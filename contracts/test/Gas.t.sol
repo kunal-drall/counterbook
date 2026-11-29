@@ -88,7 +88,8 @@ contract GasTest is Fixture {
     }
 
     function test_gas_sweep() public {
-        _deposit(bob, 2_000 ether, 0);
+        _depositRatio(bob, 2_000 ether);
+        _roll(20);
         vm.startSnapshotGas("vault_sweep");
         vault.sweep();
         vm.stopSnapshotGas();

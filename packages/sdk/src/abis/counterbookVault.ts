@@ -83,6 +83,21 @@ export const counterbookVaultAbi = [
             "name": "crystallizeEveryBlocks",
             "type": "uint64",
             "internalType": "uint64"
+          },
+          {
+            "name": "maxBasisCap",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxSpreadCap",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxGapCap",
+            "type": "uint32",
+            "internalType": "uint32"
           }
         ]
       }
@@ -405,6 +420,11 @@ export const counterbookVaultAbi = [
             "name": "tickSpacing",
             "type": "int24",
             "internalType": "int24"
+          },
+          {
+            "name": "szDecimalsPerp",
+            "type": "uint8",
+            "internalType": "uint8"
           }
         ]
       }
@@ -956,6 +976,40 @@ export const counterbookVaultAbi = [
   },
   {
     "type": "function",
+    "name": "quoteDeposit",
+    "inputs": [
+      {
+        "name": "amount0Max",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "amount1Max",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "shares",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "used0",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "used1",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "recenter",
     "inputs": [],
     "outputs": [],
@@ -1466,6 +1520,11 @@ export const counterbookVaultAbi = [
   },
   {
     "type": "error",
+    "name": "ReadsFailed",
+    "inputs": []
+  },
+  {
+    "type": "error",
     "name": "ReentrancyGuardReentrantCall",
     "inputs": []
   },
@@ -1532,11 +1591,6 @@ export const counterbookVaultAbi = [
   },
   {
     "type": "error",
-    "name": "ReadsFailed",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "RecenterCooldown",
     "inputs": []
   },
@@ -1559,6 +1613,11 @@ export const counterbookVaultAbi = [
   {
     "type": "error",
     "name": "SpreadTooWide",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "SweepCooldown",
     "inputs": []
   }
 ] as const;

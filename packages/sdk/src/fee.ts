@@ -69,6 +69,8 @@ export interface FeeInputs {
   readFailed?: boolean;
   /** Market.szDecimalsBase. Default: HYPE (2). */
   szDecimalsBase?: number;
+  /** Market.szDecimalsPerp: szDecimals of the perp used for the oracle price. Default: szDecimalsBase. */
+  szDecimalsPerp?: number;
   /** Market.decimals0. Default: 18 (native HYPE). */
   decimals0?: number;
   /** Market.decimals1. Default: 6 (USDC). */
@@ -151,7 +153,7 @@ export function clampFee(feeRaw: bigint, minFee: IntLike, maxFee: IntLike): bigi
  * Compute the swap fee exactly as FeeMath.quote does (see contracts/src/libraries/FeeMath.sol):
  *  0. readFailed, bid == 0, ask < bid or oraclePx == 0 -> FALLBACK, fee = fallbackFee, all metrics 0.
  *  1. bboMid = (bid + ask) / 2
- *  2. refPriceX18 = bboMid * 1e18 / 10^(8 - sz)      3. oraclePriceX18 = oraclePx * 1e18 / 10^(6 - sz)
+ *  2. refPriceX18 = bboMid * 1e18 / 10^(8 - sz)      3. oraclePriceX18 = oraclePx * 1e18 / 10^(6 - szPerp)
  *  4. poolPriceX18 = sqrtPriceX96ToPriceX18(sqrtP, dec0, dec1)
  *  5. gapPips = (pool - ref) * 1e6 / ref            6. spreadPips = (ask - bid) * 1e6 / bboMid
  *  7. basisPips = |ref - oracle| * 1e6 / ref
@@ -162,6 +164,7 @@ export function clampFee(feeRaw: bigint, minFee: IntLike, maxFee: IntLike): bigi
  */
 export function computeFee(params: FeeParams, inputs: FeeInputs): FeeResult {
   const sz = inputs.szDecimalsBase ?? MANDATE_HYPE_USDC.base.szDecimals;
+  const szPerp = inputs.szDecimalsPerp ?? sz;
   const dec0 = inputs.decimals0 ?? MANDATE_HYPE_USDC.base.evmDecimals;
   const dec1 = inputs.decimals1 ?? MANDATE_HYPE_USDC.quote.evmDecimals;
 
@@ -190,7 +193,7 @@ export function computeFee(params: FeeParams, inputs: FeeInputs): FeeResult {
   // Steps 1-4.
   const mid = (bid + ask) / 2n;
   const refPriceX18 = spotPxToX18(mid, sz);
-  const oraclePriceX18 = perpPxToX18(oraclePx, sz);
+  const oraclePriceX18 = perpPxToX18(oraclePx, szPerp);
   const poolPriceX18 = sqrtPriceX96ToPriceX18(big(inputs.sqrtPriceX96), dec0, dec1);
 
   // Steps 5-7.

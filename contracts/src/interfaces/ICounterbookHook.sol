@@ -27,7 +27,9 @@ interface ICounterbookHook {
         uint64 ask
     );
     event ReadFailed(address indexed precompile);
-    event MakerOrderPlaced(uint128 indexed cloid, bool isBuy, uint64 limitPx, uint64 sz, uint8 tif, uint64 refPx);
+    event MakerOrderPlaced(
+        uint128 indexed cloid, bool isBuy, uint64 limitPx, uint64 sz, uint8 tif, uint64 refPx
+    );
     event MakerOrderCancelled(uint128 indexed cloid, uint8 reason);
 
     function vault() external view returns (address);
@@ -53,8 +55,13 @@ interface ICounterbookHook {
 
     /// @notice Vault only: overwrite the cached inventory after a vault action. `extra0/extra1` are
     /// the net amounts outside the position principal (EVM idle + Core + in flight - claims).
-    function syncInventory(uint256 extra0, uint256 extra1, int24 tickLower, int24 tickUpper, uint128 liquidity)
-        external;
+    function syncInventory(
+        uint256 extra0,
+        uint256 extra1,
+        int24 tickLower,
+        int24 tickUpper,
+        uint128 liquidity
+    ) external;
 
     /// @notice Vault only: copy the vault's active Params after activation.
     function syncParams() external;

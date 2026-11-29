@@ -148,7 +148,12 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     }
 
     /// @notice Last sweep's EVM -> Core amounts and the block until which they count as in flight.
-    function transitState() external view override returns (uint256 transit0, uint256 transit1, uint64 until) {
+    function transitState()
+        external
+        view
+        override
+        returns (uint256 transit0, uint256 transit1, uint64 until)
+    {
         return (_s.transit0, _s.transit1, _s.transitUntil);
     }
 
@@ -173,7 +178,12 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     }
 
     /// @inheritdoc ICounterbookVault
-    function pendingParams() external view override returns (Params memory p, uint64 activatesAt, bool exists) {
+    function pendingParams()
+        external
+        view
+        override
+        returns (Params memory p, uint64 activatesAt, bool exists)
+    {
         return (_s.pending, _s.pendingAt, _s.pendingExists);
     }
 
@@ -196,7 +206,12 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     }
 
     /// @inheritdoc ICounterbookVault
-    function claimOf(address owner) external view override returns (uint256 amount0, uint256 amount1, bool ready) {
+    function claimOf(address owner)
+        external
+        view
+        override
+        returns (uint256 amount0, uint256 amount1, bool ready)
+    {
         Claim memory c = _s.claimOf[owner];
         amount0 = c.amount0;
         amount1 = c.amount1;
@@ -210,23 +225,44 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     }
 
     /// @inheritdoc ICounterbookVault
+    /// @dev True while the last sweep's transfer has not shown up on the other venue yet (or until
+    /// its hard deadline). Only deposits and crystallize wait for it; redemptions and claims don't.
     function inTransit() external view override returns (bool) {
-        return block.number < _s.transitUntil;
+        (, Market memory s) = VaultLib.nav(_s, 0);
+        return s.locked;
     }
 
     /// @inheritdoc ICounterbookVault
-    /// @dev Returns 0 when the reference price is unavailable.
-    function previewDeposit(uint256 amount0, uint256 amount1) external view override returns (uint256) {
+    /// @dev Shares for depositing at most (amount0, amount1); see `quoteDeposit`.
+    function previewDeposit(uint256 amount0, uint256 amount1)
+        external
+        view
+        override
+        returns (uint256 shares)
+    {
+        (shares,,) = quoteDeposit(amount0, amount1);
+    }
+
+    /// @inheritdoc ICounterbookVault
+    function quoteDeposit(uint256 amount0Max, uint256 amount1Max)
+        public
+        view
+        override
+        returns (uint256 shares, uint256 used0, uint256 used1)
+    {
         (Nav memory n, Market memory s) = VaultLib.nav(_s, 0);
-        if (n.priceX18 == 0) return 0;
-        return _sharesFor(_valueX18(amount0, amount1, n.priceX18), s.navX18);
+        if (n.priceX18 == 0) return (0, 0, 0);
+        return _depositAmounts(amount0Max, amount1Max, n.priceX18, s);
     }
 
     // ================================================================== user actions
 
     /// @inheritdoc ICounterbookVault
-    /// @dev Any mix of the two tokens is accepted and valued at the reference price:
-    /// shares = (P * x + y) * supply / NAV. Native HYPE is passed as msg.value == amount0Max.
+    /// @dev Deposits are proportional to the vault's current net composition (audit M-1): the
+    /// limiting side sets the shares, the other side is taken in the same ratio, and the unused
+    /// native HYPE is refunded (only the used quote amount is pulled). A deposit followed by a
+    /// redemption is therefore no trade. The first deposit sets the composition and is valued at the
+    /// reference price. Native HYPE is passed as msg.value == amount0Max.
     function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares, address to)
         external
         payable
@@ -239,32 +275,36 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
         if (to == address(0)) revert ZeroAddress();
         if (amount0Max == 0 && amount1Max == 0) revert ZeroAmount();
 
-        (Nav memory n, Market memory s) = VaultLib.guarded(_s, msg.value);
+        (Nav memory n, Market memory s) = VaultLib.guarded(_s, msg.value, true, true);
 
-        used0 = amount0Max;
-        if (amount1Max != 0) {
-            IERC20 q = IERC20(_quote);
-            uint256 before = q.balanceOf(address(this));
-            q.safeTransferFrom(msg.sender, address(this), amount1Max);
-            used1 = q.balanceOf(address(this)) - before;
-        }
-
+        bool first = totalSupply() == 0;
+        (shares, used0, used1) = _depositAmounts(amount0Max, amount1Max, n.priceX18, s);
         uint256 valueX18 = _valueX18(used0, used1, n.priceX18);
-        if (totalSupply() == 0) {
+        if (first) {
             if (valueX18 < MIN_FIRST_DEPOSIT_X18) revert DepositTooSmall();
             _mint(DEAD, DEAD_SHARES);
             // PPS starts at 1e18 (one quote unit per share): set the HODL basket at target weights.
             _resetBasket(1e18, n.priceX18);
             _s.lastCrystallizeBlock = uint64(block.number);
-            shares = valueX18 - DEAD_SHARES;
-        } else {
-            shares = _sharesFor(valueX18, s.navX18);
         }
         if (shares == 0 || shares < minShares) revert Slippage();
+
+        if (used1 != 0) {
+            IERC20 q = IERC20(_quote);
+            uint256 before = q.balanceOf(address(this));
+            q.safeTransferFrom(msg.sender, address(this), used1);
+            if (q.balanceOf(address(this)) - before != used1) revert TransferFailed();
+        }
         _mint(to, shares);
+        if (amount0Max > used0) {
+            (bool ok,) = msg.sender.call{value: amount0Max - used0}("");
+            if (!ok) revert TransferFailed();
+        }
 
         VaultLib.syncHook(_s, s);
-        emit Deposited(msg.sender, to, used0, used1, shares, FullMath.mulDiv(s.navX18 + valueX18, 10 ** _dec1, 1e18));
+        emit Deposited(
+            msg.sender, to, used0, used1, shares, FullMath.mulDiv(s.navX18 + valueX18, 10 ** _dec1, 1e18)
+        );
     }
 
     /// @inheritdoc ICounterbookVault
@@ -278,7 +318,8 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     {
         if (shares == 0) revert ZeroAmount();
         if (to == address(0)) revert ZeroAddress();
-        (Nav memory n, Market memory s) = VaultLib.guarded(_s, 0);
+        // Redemptions are pro rata per bucket, so they never wait for a transfer in flight.
+        (Nav memory n, Market memory s) = VaultLib.guarded(_s, 0, false, true);
 
         uint256 supply = totalSupply();
         _burn(msg.sender, shares);
@@ -291,18 +332,18 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     }
 
     /// @inheritdoc ICounterbookVault
-    /// @dev Pays the caller's whole claim once EVM balances (vault + agent) cover it.
+    /// @dev Pays as much of the caller's claim as EVM balances (vault + agent) cover, per token
+    /// (audit L-3); the rest stays claimable. Reverts ClaimNotReady if nothing can be paid.
     function claim(address to) external override nonReentrant returns (uint256 amount0, uint256 amount1) {
         if (to == address(0)) revert ZeroAddress();
-        Claim memory c = _s.claimOf[msg.sender];
-        amount0 = c.amount0;
-        amount1 = c.amount1;
-        if (amount0 == 0 && amount1 == 0) revert NoClaim();
+        Claim storage c = _s.claimOf[msg.sender];
+        if (c.amount0 == 0 && c.amount1 == 0) revert NoClaim();
         VaultLib.pullFromAgent(_s);
-        if (address(this).balance < amount0 || IERC20(_quote).balanceOf(address(this)) < amount1) {
-            revert ClaimNotReady();
-        }
-        delete _s.claimOf[msg.sender];
+        amount0 = Math.min(c.amount0, address(this).balance);
+        amount1 = Math.min(c.amount1, IERC20(_quote).balanceOf(address(this)));
+        if (amount0 == 0 && amount1 == 0) revert ClaimNotReady();
+        c.amount0 -= uint128(amount0);
+        c.amount1 -= uint128(amount1);
         _s.claims0 -= amount0;
         _s.claims1 -= amount1;
         emit Claimed(msg.sender, to, amount0, amount1);
@@ -326,9 +367,11 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
     /// if PPS > B = b * P + q: owed F = perf * (PPS - B) * supply, feeShares = F * supply / (NAV - F),
     /// minted to the protocol and the curator, and (b, q) reset at the post-fee PPS and current P.
     function crystallize() external override nonReentrant returns (uint256 feeShares) {
-        (Nav memory n, Market memory s) = VaultLib.guarded(_s, 0);
+        (Nav memory n, Market memory s) = VaultLib.guarded(_s, 0, true, true);
         Bounds memory b = _s.bounds;
-        if (block.number < uint256(_s.lastCrystallizeBlock) + b.crystallizeEveryBlocks) revert CrystallizeTooEarly();
+        if (block.number < uint256(_s.lastCrystallizeBlock) + b.crystallizeEveryBlocks) {
+            revert CrystallizeTooEarly();
+        }
         uint256 supply = totalSupply();
         if (supply == 0) revert ZeroAmount();
 
@@ -367,10 +410,18 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
         if (!_s.pendingExists) revert NoPendingParams();
         if (block.number < _s.pendingAt) revert ParamsDelayNotElapsed();
         Params memory p = _s.pending;
+        uint32 oldWeight = _s.params.targetWeight;
         _s.params = p;
         delete _s.pending;
         delete _s.pendingAt;
         delete _s.pendingExists;
+        if (p.targetWeight != oldWeight && totalSupply() != 0) {
+            // Re-split the HODL benchmark at the new weight, keeping its value, so a weight change
+            // is never paid as outperformance (audit L-2).
+            (Nav memory n,) = VaultLib.nav(_s, 0);
+            if (n.priceX18 == 0) revert VaultLib.ReadsFailed();
+            _resetBasket(_benchmarkX18(n.priceX18), n.priceX18);
+        }
         ICounterbookHook(hook).syncParams();
         emit ParamsActivated(keccak256(abi.encode(p)));
     }
@@ -395,11 +446,27 @@ contract CounterbookVault is ERC20, ReentrancyGuard, IUnlockCallback, ICounterbo
         return FeeMath.value0X18(amount0, priceX18, _dec0) + FeeMath.value1X18(amount1, _dec1);
     }
 
-    function _sharesFor(uint256 valueX18, uint256 navX18) internal view returns (uint256) {
+    /// @dev Proportional deposit (audit M-1). First deposit: everything, valued at the reference.
+    /// Otherwise shares = min over tokens of amountMax * supply / net, and each token is taken in
+    /// the vault's ratio, rounded up (in the vault's favor).
+    function _depositAmounts(uint256 a0, uint256 a1, uint256 priceX18, Market memory s)
+        internal
+        view
+        returns (uint256 shares, uint256 used0, uint256 used1)
+    {
         uint256 supply = totalSupply();
-        if (supply == 0) return valueX18 > DEAD_SHARES ? valueX18 - DEAD_SHARES : 0;
-        if (navX18 == 0) return 0;
-        return FullMath.mulDiv(valueX18, supply, navX18);
+        if (supply == 0) {
+            uint256 v = _valueX18(a0, a1, priceX18);
+            return (v > DEAD_SHARES ? v - DEAD_SHARES : 0, a0, a1);
+        }
+        uint256 net0 = s.net0;
+        uint256 net1 = s.net1;
+        if (net0 == 0 && net1 == 0) return (0, 0, 0);
+        uint256 s0 = net0 == 0 ? type(uint256).max : FullMath.mulDiv(a0, supply, net0);
+        uint256 s1 = net1 == 0 ? type(uint256).max : FullMath.mulDiv(a1, supply, net1);
+        shares = s0 < s1 ? s0 : s1;
+        if (net0 != 0) used0 = Math.mulDiv(shares, net0, supply, Math.Rounding.Ceil);
+        if (net1 != 0) used1 = Math.mulDiv(shares, net1, supply, Math.Rounding.Ceil);
     }
 
     /// @dev HODL basket per 1e18 shares at target weights: b = w * PPS / P, q = (1 - w) * PPS.

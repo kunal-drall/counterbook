@@ -1,11 +1,11 @@
 {
-  "hook_beforeSwap": "88232",
-  "poke_dispatch": "271683",
-  "swap_calm_no_dispatch": "226132",
-  "swap_with_maker_dispatch": "435189",
-  "vault_deposit": "228168",
-  "vault_nav_view": "132143",
-  "vault_recenter": "275938",
-  "vault_redeem": "364504",
-  "vault_sweep": "373428"
+  "hook_beforeSwap": "88306",
+  "poke_dispatch": "294653",
+  "swap_calm_no_dispatch": "226465",
+  "swap_with_maker_dispatch": "458503",
+  "vault_deposit": "239752",
+  "vault_nav_view": "132593",
+  "vault_recenter": "284051",
+  "vault_redeem": "370284",
+  "vault_sweep": "444735"
 }

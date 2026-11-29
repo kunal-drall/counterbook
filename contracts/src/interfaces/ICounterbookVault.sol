@@ -9,7 +9,12 @@ import {Params, Bounds, Nav, MandateConfig} from "./CounterbookTypes.sol";
 /// Implementations may add functions; do not rename or remove these without updating packages/sdk.
 interface ICounterbookVault {
     event Deposited(
-        address indexed sender, address indexed to, uint256 amount0, uint256 amount1, uint256 shares, uint256 navQuote
+        address indexed sender,
+        address indexed to,
+        uint256 amount0,
+        uint256 amount1,
+        uint256 shares,
+        uint256 navQuote
     );
     event Redeemed(
         address indexed owner,
@@ -82,4 +87,11 @@ interface ICounterbookVault {
     function transitState() external view returns (uint256 transit0, uint256 transit1, uint64 until);
     /// @notice Blocks of the last crystallization and the last recenter.
     function lastActionBlocks() external view returns (uint64 crystallizedAt, uint64 recenteredAt);
+    /// @notice What `deposit(amount0Max, amount1Max, ...)` would take and mint right now. Deposits
+    /// are proportional to the vault's composition: the limiting side sets the shares; the unused
+    /// native amount is refunded.
+    function quoteDeposit(uint256 amount0Max, uint256 amount1Max)
+        external
+        view
+        returns (uint256 shares, uint256 used0, uint256 used1);
 }

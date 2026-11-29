@@ -53,6 +53,10 @@ struct Bounds {
     uint32 curatorPerfFee; // frac, curator share (fixed)
     uint64 paramDelayBlocks; // blocks between proposeParams and activateParams
     uint64 crystallizeEveryBlocks; // min blocks between performance-fee crystallizations
+    // ---- additions (audit I-2): ceilings for the curator's dislocation caps
+    uint32 maxBasisCap; // pips, ceiling for Params.basisCap
+    uint32 maxSpreadCap; // pips, ceiling for Params.spreadCap
+    uint32 maxGapCap; // pips, ceiling for Params.gapCap
 }
 
 /// @notice Vault NAV across both venues, valued at the HyperCore reference price.
@@ -98,6 +102,7 @@ struct MandateConfig {
     uint8 decimals0; // EVM decimals of currency0 (native HYPE 18)
     uint8 decimals1; // EVM decimals of currency1 (USDC 6)
     int24 tickSpacing; // v4 pool tick spacing
+    uint8 szDecimalsPerp; // szDecimals of the perp used for the oracle price (HYPE perp: 2)
 }
 
 /// @notice Hook policy constants fixed at deployment.

@@ -43,7 +43,7 @@ contract IntegrationTest is Fixture {
             FeeMath.Result memory r = FeeMath.quote(
                 hook.hookParams(),
                 3_000,
-                FeeMath.Market(2, 18, 6),
+                FeeMath.Market(2, 2, 18, 6),
                 FeeMath.Inputs(
                     true, BID, ASK, ORACLE, _poolSqrt(), zeroForOne, skew, hook.liveOrder().cloid != 0
                 )
