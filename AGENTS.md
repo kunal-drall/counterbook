@@ -1,6 +1,10 @@
 # Rules for every agent working in this repo
 
-Read these first: `docs/ARCHITECTURE.md`, `docs/PROTOCOL_DESIGN.md`, and `docs/BRAND.md` if it exists locally (internal, not published).
+Read these first:
+
+1. `docs/HANDOFF.md`: current status, history, decisions and the remaining work.
+2. `docs/ARCHITECTURE.md` and `docs/PROTOCOL_DESIGN.md`.
+3. If they exist locally (internal, not published): `docs/internal/HANDOFF_LOCAL.md` and `docs/BRAND.md`.
 
 ## Truth
 - **No invented data anywhere.** Every number shown in the UI comes from a live read (HyperEVM RPC, HyperCore info API) or from a file in this repo that records a real on-chain event.
@@ -44,6 +48,7 @@ Read these first: `docs/ARCHITECTURE.md`, `docs/PROTOCOL_DESIGN.md`, and `docs/B
 - **Contract interfaces:** files in `contracts/src/interfaces/` are the frontend ABI contract. You may extend them; never rename or remove existing members.
 
 ## Git and secrets
+- **Commits are authored as `kunal-drall` only, with no `Co-Authored-By` or other attribution trailers.** This is the user's explicit instruction.
 - **Don't commit, push, deploy or spend funds.** The integrator does that, with the user's approval.
 - **Private keys never appear** in files, logs or command arguments. Deploy scripts use `--account <keystore>` (`cast wallet import`) or a hardware wallet.
 

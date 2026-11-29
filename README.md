@@ -28,7 +28,7 @@ The scenario seeds the vault, funds the book leg, runs swaps and shows the fee c
 | `tools/local-devnet/` | One-command local stack: anvil, precompile mocks fed live prices, simulated HyperCore, scenario |
 | `docs/` | Protocol design and architecture |
 
-Start with [docs/PROTOCOL_DESIGN.md](docs/PROTOCOL_DESIGN.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Start with [docs/PROTOCOL_DESIGN.md](docs/PROTOCOL_DESIGN.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Project status, history, decisions and remaining work are in [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## Partner integrations
 
