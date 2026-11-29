@@ -92,10 +92,14 @@ export function buildFeeModel(market: MarketView | null, vault: VaultJSON | null
 
   if (vault && deployedParams && vault.quoteSell && vault.quoteBuy) {
     const sqrt = vault.slot0 ? BigInt(vault.slot0.sqrtPriceX96) : 0n;
+    // The book words read in the same eth_call as quoteFee, so the recomputation sees the hook's inputs.
+    const same = vault.market
+      ? { ...base, bid: BigInt(vault.market.bid), ask: BigInt(vault.market.ask), oraclePx: BigInt(vault.market.oraclePx), readFailed: false }
+      : base;
     const skewPips = vault.quoteSell ? BigInt(vault.quoteSell.skewPips) : 0n;
     const liveOrder = !!vault.liveOrder;
-    const sellCalc = computeFee(deployedParams, { ...base, sqrtPriceX96: sqrt, zeroForOne: true, skewPips, liveOrder });
-    const buyCalc = computeFee(deployedParams, { ...base, sqrtPriceX96: sqrt, zeroForOne: false, skewPips, liveOrder });
+    const sellCalc = computeFee(deployedParams, { ...same, sqrtPriceX96: sqrt, zeroForOne: true, skewPips, liveOrder });
+    const buyCalc = computeFee(deployedParams, { ...same, sqrtPriceX96: sqrt, zeroForOne: false, skewPips, liveOrder });
     const sell: FeeQuoteView = { ...fromResult(sellCalc, deployedParams), feeBp: pipsToBp(Number(vault.quoteSell.fee)), regime: regimeLabel(vault.quoteSell.regime) };
     const buy: FeeQuoteView = { ...fromResult(buyCalc, deployedParams), feeBp: pipsToBp(Number(vault.quoteBuy.fee)), regime: regimeLabel(vault.quoteBuy.regime) };
     return {

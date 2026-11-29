@@ -18,6 +18,14 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 const REGIME = ["Calm", "Rebalancing", "Dislocated", "Fallback"];
 
+/** CounterbookHook REASON_* codes on MakerOrderCancelled. */
+const CANCEL_REASON: Record<number, string> = {
+  1: "Past its lifetime (TTL): cancel sent through CoreWriter",
+  2: "Too far from the book mid: cancel sent to reprice",
+  3: "Gone from the book (hold is 0): filled or rejected, inferred from balances",
+  4: "Still resting after a cancel: cancel sent again",
+};
+
 export function ActivityPane({ state }: { state: EventsState }) {
   const { net, chainId } = useNetwork();
   const [filter, setFilter] = useState<Filter>("all");
@@ -160,7 +168,7 @@ function details(e: ChainEvent, base: string, quote: string, d0: number, d1: num
         </span>
       );
     case "MakerOrderCancelled":
-      return <>Reason code {String(a.reason)}</>;
+      return <>{CANCEL_REASON[Number(a.reason)] ?? `Reason code ${String(a.reason)}`}</>;
     case "Deposited":
       return (
         <>

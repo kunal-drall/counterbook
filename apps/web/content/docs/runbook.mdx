@@ -1,7 +1,31 @@
 ---
 title: Runbook
-description: Run the tests locally, deploy to HyperEVM testnet and mainnet, activate the HyperCore account and seed the vault.
+description: Run the whole stack locally, run the tests, deploy to HyperEVM testnet and mainnet, activate the HyperCore account and seed the vault.
 ---
+
+## Local devnet
+
+The contracts are not deployed on any chain yet. The fastest way to see the full loop is the local devnet:
+
+- It starts anvil, installs mocks at the HyperCore precompile addresses, and refreshes them every second with real HyperEVM mainnet prices.
+- It runs a simulated HyperCore exchange with Hyperliquid's delayed, silent order semantics.
+- It deploys the real contracts, runs a scripted scenario, and opens the app at `http://localhost:3105`. The app is labelled **Local devnet** throughout.
+
+```bash
+git clone --recurse-submodules https://github.com/kunal-drall/counterbook && cd counterbook
+pnpm install
+pnpm devnet
+```
+
+The scenario covers:
+
+1. Seeding the vault and funding the book leg.
+2. Recentering, then swaps in both directions, with each fee checked against the SDK.
+3. The curator moving the target weight from 50% to 35%.
+4. The hook's maker order resting on the simulated book and filling.
+5. A redemption with an async claim, a sweep, the claim, and the performance fee.
+
+Flags, internals and troubleshooting are in [tools/local-devnet/README.md](https://github.com/kunal-drall/counterbook/tree/main/tools/local-devnet).
 
 ## Local tests
 

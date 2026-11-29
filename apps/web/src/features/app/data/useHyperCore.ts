@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
+  createHyperCoreClient,
   getNetworkConfig,
   hyperCore,
   hyperCoreTestnet,
@@ -17,7 +18,16 @@ import { useNetwork } from "../state/network";
 import type { AppChainId } from "../state/chain";
 import type { BookView, Candle } from "./types";
 
+let devnetClient: HyperCoreClient | null = null;
+
+/**
+ * Info API client for the network. With the dev-only local devnet overrides on, the devnet chain's
+ * HyperCore is the simulator (tools/local-devnet/hypercore.mjs), which answers for the simulated
+ * accounts and proxies market data from mainnet.
+ */
 export function coreClient(chainId: AppChainId): HyperCoreClient {
+  const net = getNetworkConfig(chainId);
+  if (net.localDevnet) return (devnetClient ??= createHyperCoreClient({ url: net.infoApiUrl }));
   return chainId === 999 ? hyperCore : hyperCoreTestnet;
 }
 
@@ -30,10 +40,12 @@ export type FeedStatus = "connecting" | "live" | "polling" | "error";
 
 /**
  * Top of book for the mandate's spot pair: HyperCore WebSocket `l2Book` (pushed per block),
- * falling back to info-API polling while the socket is down.
+ * falling back to info-API polling while the socket is down. On the local devnet there is no socket:
+ * the simulator's l2Book (the mainnet book with the simulated resting orders merged in) is polled.
  */
 export function useBook() {
   const { chainId, net } = useNetwork();
+  const devnet = net.localDevnet;
   const coin = net.mandate.coin;
   const [state, setState] = useState<{ key: string; book: BookView | null; status: FeedStatus; error: string | null }>({
     key: "",
@@ -51,6 +63,7 @@ export function useBook() {
     setState((s) => (s.key === key ? s : { key, book: null, status: "connecting", error: null }));
     let off: (() => void) | null = null;
     try {
+      if (devnet) throw new Error("local devnet: poll the simulator");
       off = subscribe(
         "l2Book",
         { coin },
@@ -83,14 +96,14 @@ export function useBook() {
       }
       timer = setTimeout(poll, 1_500);
     };
-    timer = setTimeout(poll, 3_000);
+    timer = setTimeout(poll, devnet ? 0 : 3_000);
 
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
       off?.();
     };
-  }, [key, coin, chainId, net.wsUrl, visible]);
+  }, [key, coin, chainId, net.wsUrl, visible, devnet]);
 
   return state.key === key ? state : { key, book: null, status: "connecting" as FeedStatus, error: null };
 }

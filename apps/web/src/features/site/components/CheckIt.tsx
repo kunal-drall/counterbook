@@ -36,6 +36,17 @@ export function CheckIt() {
             </dd>
           </div>
           <div className="cb-dl-row">
+            <dt>
+              Run it locally
+              <small>Real contracts on a local chain, HyperCore prices mirrored live, simulated order book</small>
+            </dt>
+            <dd>
+              <a className="cb-link" href={`${REPO_URL}/tree/main/tools/local-devnet`} rel="noopener noreferrer">
+                <code translate="no">pnpm devnet</code>
+              </a>
+            </dd>
+          </div>
+          <div className="cb-dl-row">
             <dt>Source code</dt>
             <dd>
               <a className="cb-link" href={REPO_URL} rel="noopener noreferrer">

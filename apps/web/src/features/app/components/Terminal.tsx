@@ -8,6 +8,7 @@ import { buildFeeModel } from "../data/fee";
 import { useEvents } from "../data/useEvents";
 import { useAgentFills, useAgentOrders, useBook, useReference } from "../data/useHyperCore";
 import { useSnapshot } from "../data/useSnapshot";
+import { liveOrderStatus } from "../data/orders";
 import { decodeVault } from "../data/vaultView";
 import { ActivityPane } from "./ActivityPane";
 import { ChartPane } from "./ChartPane";
@@ -78,11 +79,17 @@ export function Terminal() {
     if (live) {
       const hex = cloidToHex(BigInt(live.cloid)).toLowerCase();
       if (!out.some((o) => o.cloid?.toLowerCase() === hex)) {
-        out.push({ side: live.isBuy ? "B" : "A", px: Number(live.limitPx) / 1e8, sz: Number(live.sz) / 1e8, cloid: hex, status: "dispatched" });
+        out.push({
+          side: live.isBuy ? "B" : "A",
+          px: Number(live.limitPx) / 1e8,
+          sz: Number(live.sz) / 1e8,
+          cloid: hex,
+          status: liveOrderStatus(hex, Number(live.placedBlock), snap.market?.blockNumber ?? null, fills.data),
+        });
       }
     }
     return out;
-  }, [orders.data, snap.vault?.liveOrder, net.mandate.coin]);
+  }, [orders.data, fills.data, snap.vault?.liveOrder, snap.market?.blockNumber, net.mandate.coin]);
 
   // Mobile visibility is CSS (max-md:hidden) keyed off `view`, which is the same on server and
   // client, so phones don't flash the desktop layout before hydration.
@@ -162,6 +169,7 @@ export function Terminal() {
                   ordersError={orders.error ? (orders.error as Error).message : null}
                   events={events.events}
                   mid={snap.market?.mid ?? null}
+                  blockNumber={blockNumber}
                 />
               ),
               activity: <ActivityPane state={events} />,

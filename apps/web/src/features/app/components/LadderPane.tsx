@@ -12,8 +12,12 @@ export type VaultOrderMark = {
   px: number;
   sz: number;
   cloid?: string;
-  /** resting: seen in HyperCore openOrders; dispatched: CoreWriter action sent, not yet on the book. */
-  status: "resting" | "dispatched";
+  /**
+   * resting: seen in HyperCore openOrders; dispatched: CoreWriter action sent, not on the book yet;
+   * filled: in the CoreAgent's fills; gone: off the book (filled, rejected or cancelled) while the hook
+   * still holds its record (it clears it on its next loop).
+   */
+  status: "resting" | "dispatched" | "filled" | "gone";
 };
 
 const ROW_H = 20;
@@ -72,8 +76,11 @@ export function LadderPane({
   const dec = priceDecimals(view?.mid ?? view?.bestBid ?? 0);
   const sizeDec = net.mandate.base.szDecimals;
 
-  const source =
-    status === "live"
+  const source = net.localDevnet
+    ? status === "error"
+      ? "Simulated HyperCore read failed"
+      : "Simulated HyperCore: mainnet book plus simulated orders, polling"
+    : status === "live"
       ? "HyperCore WebSocket, per block"
       : status === "polling"
         ? "HyperCore info API, polling"
@@ -81,9 +88,11 @@ export function LadderPane({
           ? "HyperCore read failed"
           : "Connecting to HyperCore…";
 
-  const markAt = (side: "B" | "A", px: number) => vaultOrders.find((o) => o.side === side && Math.abs(o.px - px) < 1e-9);
+  const onBook = (o: VaultOrderMark) => o.status === "resting" || o.status === "dispatched";
+  const markAt = (side: "B" | "A", px: number) => vaultOrders.find((o) => onBook(o) && o.side === side && Math.abs(o.px - px) < 1e-9);
   const offBook = vaultOrders.filter((o) => {
     if (!view) return false;
+    if (!onBook(o)) return true;
     const levels = o.side === "B" ? view.bids : view.asks;
     return !levels.some((l) => Math.abs(l.px - o.px) < 1e-9);
   });
@@ -219,14 +228,20 @@ export function LadderPane({
                 key={`${o.side}${o.px}`}
                 className={cx(
                   "type-dense num flex justify-between gap-2 rounded-[2px] px-2 py-1",
-                  o.status === "dispatched" ? "transit-outline text-transit" : "border border-brass/60 text-brass-bright",
+                  o.status === "resting" ? "border border-brass/60 text-brass-bright" : "transit-outline text-transit",
                 )}
               >
                 <span>
                   Vault {o.side === "B" ? "bid" : "ask"} {fmtPrice(o.px, dec)}
                 </span>
                 <span>
-                  {o.status === "dispatched" ? "Sent via CoreWriter, not on the book yet" : `${fmtSize(o.sz, sizeDec)} ${net.mandate.base.symbol}, deeper than shown`}
+                  {o.status === "dispatched"
+                    ? "Sent via CoreWriter, not on the book yet"
+                    : o.status === "filled"
+                      ? "Filled; the hook clears its record on its next loop"
+                      : o.status === "gone"
+                        ? "Off the book (filled, rejected or cancelled); the hook clears its record on its next loop"
+                        : `${fmtSize(o.sz, sizeDec)} ${net.mandate.base.symbol}, deeper than shown`}
                 </span>
               </li>
             ))}

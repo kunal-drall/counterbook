@@ -77,6 +77,8 @@ export function fmtPct(frac: number | null | undefined, decimals = 1): string {
 export function fmtSignedPct(frac: number | null | undefined, decimals = 1): string {
   if (frac == null || !Number.isFinite(frac)) return "";
   const s = nf(decimals, decimals).format(Math.abs(frac * 100));
+  // No sign on a value that rounds to zero ("−0.00%" reads as a loss).
+  if (Number(s.replace(/,/g, "")) === 0) return `${s}%`;
   if (frac > 0) return `+${s}%`;
   if (frac < 0) return `−${s}%`;
   return `${s}%`;

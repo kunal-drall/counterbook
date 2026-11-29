@@ -121,7 +121,7 @@ function Deployed({ v, base, quote }: { v: VaultView; base: string; quote: strin
         <Fig
           label="Against HODL"
           value={v.vsHodlFrac != null ? fmtSignedPct(v.vsHodlFrac, 2) : ""}
-          tone={v.vsHodlFrac == null ? undefined : v.vsHodlFrac >= 0 ? "pos" : "neg"}
+          tone={v.vsHodlFrac == null || Math.round(v.vsHodlFrac * 10_000) === 0 ? undefined : v.vsHodlFrac > 0 ? "pos" : "neg"}
         />
         <Fig label="Shares outstanding" value={v.totalSupply != null ? fmtNum(v.totalSupply, 2) : ""} />
       </div>

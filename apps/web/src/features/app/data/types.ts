@@ -56,6 +56,10 @@ export type VaultJSON = {
   slot0: { sqrtPriceX96: string; tick: number; lpFee: number } | null;
   coreAccountActive: boolean | null;
   curator: Hex | null;
+  /** Block the hook last sent a cancel for its live order (null: none, or a hook without this getter). */
+  cancelSentBlock: string | null;
+  /** Raw BBO and perp-oracle precompile words read in the same eth_call as the views above (null if a read failed). */
+  market: { bid: string; ask: string; oraclePx: string } | null;
   /** Reads that reverted, by name, so the UI can say which one failed. */
   failed: string[];
 };

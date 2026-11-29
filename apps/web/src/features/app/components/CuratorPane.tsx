@@ -27,9 +27,10 @@ const PARAMS: Def[] = [
   { k: "offsetTicks", label: "Maker offset", unit: "ticks" },
   { k: "ttlBlocks", label: "Order lifetime", unit: "blocks" },
   { k: "cooldownBlocks", label: "Dispatch cooldown", unit: "blocks", bound: { k: "minCooldownBlocks", op: "≥" } },
-  { k: "basisCap", label: "Basis cap", unit: "bp" },
-  { k: "spreadCap", label: "Spread cap", unit: "bp" },
-  { k: "gapCap", label: "Gap cap", unit: "bp" },
+  // Bounds gained ceilings for the three caps (maxBasisCap / maxSpreadCap / maxGapCap); shown when the vault has them.
+  { k: "basisCap", label: "Basis cap", unit: "bp", bound: { k: "maxBasisCap", op: "≤" } },
+  { k: "spreadCap", label: "Spread cap", unit: "bp", bound: { k: "maxSpreadCap", op: "≤" } },
+  { k: "gapCap", label: "Gap cap", unit: "bp", bound: { k: "maxGapCap", op: "≤" } },
 ];
 
 function fmt(v: string | number | undefined, unit: Unit): string {

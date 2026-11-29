@@ -1,0 +1,2 @@
+# Written by tools/local-devnet (pnpm devnet). A local anvil deployment, never a real one.
+local.json

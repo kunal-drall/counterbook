@@ -25,3 +25,4 @@ docs/BRAND.md
 .claude/skills/
 apps/web/.source/
 apps/web/tsconfig.tsbuildinfo
+docs/internal/

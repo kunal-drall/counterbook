@@ -9,11 +9,14 @@ import type { AppChainId } from "../state/chain";
  *
  * Server-side, `HYPEREVM_RPC_URL_999` / `HYPEREVM_RPC_URL_998` may point at a private endpoint.
  * The browser always uses the chain's public RPC so anyone can reproduce the reads.
+ * With the dev-only local devnet overrides on, the devnet chain's RPC (NEXT_PUBLIC_RPC_URL_<id>, the
+ * local anvil) is used on both sides: it is the chain object's default RPC.
  */
 const clients = new Map<string, PublicClient>();
 
 function rpcUrlFor(chainId: AppChainId): string | undefined {
   if (typeof window !== "undefined") return undefined;
+  if (getNetworkConfig(chainId).localDevnet) return undefined;
   const v = chainId === 999 ? process.env.HYPEREVM_RPC_URL_999 : process.env.HYPEREVM_RPC_URL_998;
   return v && /^https:\/\//.test(v) ? v : undefined;
 }

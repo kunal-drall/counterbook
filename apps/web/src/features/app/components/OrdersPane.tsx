@@ -5,6 +5,7 @@ import { fmtDateTime, fmtInt, fmtNum, fmtPrice, priceDecimals, shortHex } from "
 import { coreAddressUrl, coreTxUrl, explorerTxUrl } from "../lib/links";
 import { NETWORK_LABEL } from "../state/chain";
 import { useNetwork } from "../state/network";
+import { liveOrderStatus } from "../data/orders";
 import type { ChainEvent } from "../data/useEvents";
 import type { VaultJSON } from "../data/types";
 import { ExternalLink, Note, cx } from "./ui";
@@ -42,6 +43,7 @@ export function OrdersPane({
   ordersError,
   events,
   mid,
+  blockNumber,
 }: {
   vault: VaultJSON | null;
   orders: FrontendOpenOrder[] | undefined;
@@ -49,6 +51,7 @@ export function OrdersPane({
   ordersError: string | null;
   events: ChainEvent[];
   mid: number | null;
+  blockNumber: number | null;
 }) {
   const { net, chainId } = useNetwork();
   const dep = net.deployment;
@@ -70,15 +73,22 @@ export function OrdersPane({
   const live = vault?.liveOrder ?? null;
   const liveHex = live ? cloidToHex(BigInt(live.cloid)).toLowerCase() : null;
   const liveOnBook = !!liveHex && !!orders?.some((o) => o.cloid?.toLowerCase() === liveHex);
+  const liveStatus = live && liveHex && !liveOnBook ? liveOrderStatus(liveHex, Number(live.placedBlock), blockNumber, fills) : null;
   const coreUrl = coreAddressUrl(net, dep.coreAgent);
 
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-slate px-3 py-2">
         <span className="type-label">CoreAgent</span>
-        <ExternalLink href={coreUrl} className="font-mono text-[12px] text-fog" title="Open the CoreAgent's HyperCore account">
-          {shortHex(dep.coreAgent, 8, 6)}
-        </ExternalLink>
+        {coreUrl ? (
+          <ExternalLink href={coreUrl} className="font-mono text-[12px] text-fog" title="Open the CoreAgent's HyperCore account">
+            {shortHex(dep.coreAgent, 8, 6)}
+          </ExternalLink>
+        ) : (
+          <span className="font-mono text-[12px] text-fog" translate="no">
+            {shortHex(dep.coreAgent, 8, 6)}
+          </span>
+        )}
         <span className="type-label">
           HyperCore account{" "}
           {vault?.coreAccountActive == null ? "" : vault.coreAccountActive ? <span className="text-patina-bright">active</span> : <span className="text-brass-bright">not active</span>}
@@ -86,12 +96,23 @@ export function OrdersPane({
         {ordersError ? <span className="text-[12px] text-oxide-bright">HyperCore read failed: {ordersError}</span> : null}
       </div>
 
-      <h3 className="type-title px-3 pb-1 pt-2.5">Resting on HyperCore</h3>
-      {live && !liveOnBook ? (
+      <h3 className="type-title px-3 pb-1 pt-2.5">Resting on HyperCore{net.localDevnet ? " (simulated)" : ""}</h3>
+      {live && vault?.cancelSentBlock ? (
+        <div className="transit-outline mx-3 mb-2 rounded-[2px] px-2.5 py-1.5 text-[12px] text-transit">
+          The hook sent a cancel for its order (cloid <span className="font-mono text-[11px]">{shortHex(liveHex, 8, 6)}</span>) at block{" "}
+          {fmtInt(Number(vault.cancelSentBlock))}. It keeps the record until HyperCore shows the order gone, and sends the cancel again if
+          the order still rests after the cooldown.
+        </div>
+      ) : null}
+      {live && liveStatus && !vault?.cancelSentBlock ? (
         <div className="transit-outline mx-3 mb-2 rounded-[2px] px-2.5 py-1.5 text-[12px] text-transit">
           The hook sent a {live.isBuy ? "buy" : "sell"} order at block {fmtInt(Number(live.placedBlock))} (cloid{" "}
-          <span className="font-mono text-[11px]">{shortHex(liveHex, 8, 6)}</span>). HyperCore runs CoreWriter actions a few seconds after the EVM
-          block, so it is not on the book yet.
+          <span className="font-mono text-[11px]">{shortHex(liveHex, 8, 6)}</span>).{" "}
+          {liveStatus === "filled"
+            ? "It filled (see Fills below). The hook infers that from balances and clears its record on its next loop."
+            : liveStatus === "gone"
+              ? "It is no longer on the book: filled, rejected or cancelled. The hook clears its record on its next loop."
+              : "HyperCore runs CoreWriter actions a few seconds after the EVM block, so it is not on the book yet."}
         </div>
       ) : null}
       <div className="pane-scroll">
@@ -156,7 +177,7 @@ export function OrdersPane({
         </table>
       </div>
 
-      <h3 className="type-title px-3 pb-1 pt-3">Fills</h3>
+      <h3 className="type-title px-3 pb-1 pt-3">Fills{net.localDevnet ? " (simulated)" : ""}</h3>
       <div className="pane-scroll">
         <table className="w-full min-w-[640px]">
           <thead>
@@ -167,7 +188,7 @@ export function OrdersPane({
               <th scope="col" className="px-2 py-1 text-right font-medium">Size</th>
               <th scope="col" className="px-2 py-1 text-right font-medium">Fee</th>
               <th scope="col" className="px-2 py-1 font-medium">Role</th>
-              <th scope="col" className="px-3 py-1 font-medium">HyperCore tx</th>
+              <th scope="col" className="px-3 py-1 font-medium">{net.localDevnet ? "Simulated fill" : "HyperCore tx"}</th>
             </tr>
           </thead>
           <tbody className="type-dense num">
@@ -194,9 +215,7 @@ export function OrdersPane({
                     </td>
                     <td className="px-2 py-1 text-steel">{f.crossed ? "Taker" : "Maker"}</td>
                     <td className="px-3 py-1">
-                      <ExternalLink href={coreTxUrl(net, f.hash)} className="font-mono text-[11px] text-fog">
-                        {shortHex(f.hash, 6, 4)}
-                      </ExternalLink>
+                      <FillRef url={coreTxUrl(net, f.hash)} hash={f.hash} />
                     </td>
                   </tr>
                 ))
@@ -205,5 +224,21 @@ export function OrdersPane({
         </table>
       </div>
     </div>
+  );
+}
+
+function FillRef({ url, hash }: { url: string | null; hash: string }) {
+  if (url) {
+    return (
+      <ExternalLink href={url} className="font-mono text-[11px] text-fog">
+        {shortHex(hash, 6, 4)}
+      </ExternalLink>
+    );
+  }
+  // Local devnet: a simulator fill id, shown as is.
+  return (
+    <span className="font-mono text-[11px] text-fog" translate="no">
+      {hash.startsWith("0x") ? shortHex(hash, 6, 4) : hash}
+    </span>
   );
 }

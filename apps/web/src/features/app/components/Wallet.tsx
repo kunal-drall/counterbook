@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useConnect, useConnection, useConnectors, useDisconnect, useSwitchChain, type Connector } from "wagmi";
+import { getPublicClient } from "../data/clients";
 import { describeError } from "../lib/errors";
 import { shortHex } from "../lib/format";
 import { useMounted } from "../lib/hooks";
@@ -25,6 +26,49 @@ export function useWallet() {
     onRightChain: connected && conn.chainId === chainId,
     connectorName: connected ? conn.connector?.name : undefined,
   };
+}
+
+type Eip1193 = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
+
+/**
+ * Dev-only safety check for the local devnet, which reuses chain id 999. A wallet only knows a chain by
+ * its id, so one set up for HyperEVM mainnet would send "devnet" transactions to mainnet, to addresses
+ * that only exist locally. Before any write, ask the wallet's own RPC for the genesis block and the vault
+ * code and compare with the devnet's. Always "ok" off the devnet.
+ */
+export function useDevnetWalletCheck(): "ok" | "checking" | "mismatch" {
+  const conn = useConnection();
+  const { net, chainId } = useNetwork();
+  const connector = conn.status === "connected" ? conn.connector : undefined;
+  const vault = net.deployment?.vault;
+  const [state, setState] = useState<{ key: string; result: "ok" | "mismatch" } | null>(null);
+  const key = `${connector?.uid ?? ""}:${conn.chainId ?? ""}:${vault ?? ""}`;
+
+  useEffect(() => {
+    if (!net.localDevnet || !connector || !vault) return;
+    let cancelled = false;
+    void (async () => {
+      let result: "ok" | "mismatch" = "mismatch";
+      try {
+        const provider = (await connector.getProvider()) as Eip1193;
+        const [walletGenesis, walletCode, local] = await Promise.all([
+          provider.request({ method: "eth_getBlockByNumber", params: ["0x0", false] }) as Promise<{ hash?: string } | null>,
+          provider.request({ method: "eth_getCode", params: [vault, "latest"] }) as Promise<string>,
+          getPublicClient(chainId).getBlock({ blockNumber: 0n }),
+        ]);
+        result = walletGenesis?.hash === local.hash && typeof walletCode === "string" && walletCode !== "0x" ? "ok" : "mismatch";
+      } catch {
+        result = "mismatch";
+      }
+      if (!cancelled) setState({ key, result });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [net.localDevnet, connector, vault, chainId, key]);
+
+  if (!net.localDevnet) return "ok";
+  return state && state.key === key ? state.result : "checking";
 }
 
 export function SwitchChainButton({ className }: { className?: string }) {

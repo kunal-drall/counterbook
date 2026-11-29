@@ -1,4 +1,5 @@
 import type { Address, Hex } from 'viem';
+import { localDevnetChainId } from './devnet';
 import { CORE_EXPLORER_URL } from './network';
 
 /**
@@ -15,6 +16,8 @@ export const EVM_EXPLORER_URL: Record<number, string | null> = {
 function txUrl(hash: Hex, chainId?: 999): string;
 function txUrl(hash: Hex, chainId: number): string | null;
 function txUrl(hash: Hex, chainId: number = 999): string | null {
+  // Dev-only local devnet: its transactions are on no public explorer.
+  if (localDevnetChainId() === chainId) return null;
   const base = EVM_EXPLORER_URL[chainId];
   return base ? `${base}/tx/${hash}` : null;
 }
@@ -23,6 +26,7 @@ function txUrl(hash: Hex, chainId: number = 999): string | null {
 function addressUrl(address: Address, chainId?: 999): string;
 function addressUrl(address: Address, chainId: number): string | null;
 function addressUrl(address: Address, chainId: number = 999): string | null {
+  if (localDevnetChainId() === chainId) return null;
   const base = EVM_EXPLORER_URL[chainId];
   return base ? `${base}/address/${address}` : null;
 }

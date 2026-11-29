@@ -17,10 +17,12 @@ export function Header({ snap }: { snap: SnapshotState }) {
   const dep = net.deployment;
   const liveState = snap.error && !snap.data ? "down" : snap.isStale ? "stale" : "live";
   const vaultUrl = dep ? explorerAddressUrl(net, dep.vault) : null;
+  const devnet = net.localDevnet;
 
   return (
     <header className="relative border-b border-slate">
-      {isTestnet ? <div aria-hidden="true" className="hatch absolute inset-x-0 top-0 h-[3px]" /> : null}
+      {devnet ? <DevnetBanner rpc={net.chain.rpcUrls.default.http[0] ?? ""} /> : null}
+      {isTestnet && !devnet ? <div aria-hidden="true" className="hatch absolute inset-x-0 top-0 h-[3px]" /> : null}
       <div className="flex h-11 items-center gap-3 px-3 sm:px-4">
         <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-[2px]" aria-label="Counterbook terminal home">
           <Mark className="text-brass" />
@@ -39,6 +41,14 @@ export function Header({ snap }: { snap: SnapshotState }) {
         </div>
 
         <NetworkSwitch compact />
+        {devnet ? (
+          <span
+            className="inline-flex h-6 shrink-0 items-center rounded-[2px] bg-brass-bright px-2 text-[12px] font-bold uppercase tracking-[0.04em] text-ink [font-stretch:87.5%] max-sm:hidden"
+            title="Local anvil devnet with simulated HyperCore. Not a live deployment."
+          >
+            Local devnet
+          </span>
+        ) : null}
 
         <div className="hidden min-w-0 lg:block">
           {dep ? (
@@ -92,5 +102,29 @@ export function Header({ snap }: { snap: SnapshotState }) {
         <ConnectButton />
       </div>
     </header>
+  );
+}
+
+/**
+ * Dev-only (NEXT_PUBLIC_LOCAL_DEVNET=1): says on every screen that this is a local chain with a simulated
+ * HyperCore, so a screenshot can never pass for a live deployment.
+ */
+function DevnetBanner({ rpc }: { rpc: string }) {
+  return (
+    <div
+      role="note"
+      aria-label="Local devnet"
+      className="devnet-stripe flex min-h-7 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-brass-deep px-3 py-1 text-[12px] leading-[1.35] text-ink sm:px-4"
+    >
+      <span className="rounded-[2px] bg-ink px-1.5 py-px text-[11.5px] font-bold uppercase tracking-[0.06em] text-brass-bright [font-stretch:87.5%]">
+        Local devnet
+      </span>
+      <span className="font-semibold">Not a live deployment.</span>
+      <span className="max-md:hidden">
+        Contracts on a local anvil chain (id 999, <span className="font-mono text-[11px]">{rpc}</span>); HyperCore is simulated, its prices
+        mirrored from the HyperEVM mainnet precompiles.
+      </span>
+      <span className="md:hidden">Local anvil chain, simulated HyperCore, mainnet prices.</span>
+    </div>
   );
 }

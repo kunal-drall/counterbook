@@ -1,4 +1,5 @@
 import { isAddress, isHex, type Address, type Hex } from 'viem';
+import { localDevnetEnv } from '../devnet';
 import deployment998 from './998.json';
 import deployment999 from './999.json';
 
@@ -72,12 +73,34 @@ function assertDeployment(chainId: number, value: unknown): asserts value is Dep
 }
 
 /**
+ * Dev-only: the local devnet record (tools/local-devnet writes packages/sdk/src/deployments/local.json,
+ * gitignored, and passes it as NEXT_PUBLIC_LOCAL_DEVNET_DEPLOYMENT). `null` unless
+ * NEXT_PUBLIC_LOCAL_DEVNET=1 and the record is for `chainId`. Throws `InvalidDeploymentError` if malformed.
+ */
+export function getLocalDevnetDeployment(chainId: number): Deployment | null {
+  const env = localDevnetEnv();
+  if (!env.enabled || !env.deploymentJson) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(env.deploymentJson);
+  } catch {
+    throw new InvalidDeploymentError(chainId, 'NEXT_PUBLIC_LOCAL_DEVNET_DEPLOYMENT is not JSON');
+  }
+  if (typeof raw !== 'object' || raw === null || (raw as { chainId?: unknown }).chainId !== chainId) return null;
+  assertDeployment(chainId, raw);
+  return { ...raw, chainId };
+}
+
+/**
  * Counterbook deployment for `chainId`, read from `src/deployments/<chainId>.json`.
  * Returns `null` when the file holds `null` (not deployed yet) or the chain is unknown; the app
  * must then show an explicit "not deployed" state. Throws `InvalidDeploymentError` if the file is
- * present but malformed.
+ * present but malformed. With the dev-only local devnet overrides on (see `../devnet.ts`), the local
+ * record replaces the committed file for its chain id.
  */
 export function getDeployment(chainId: number): Deployment | null {
+  const local = getLocalDevnetDeployment(chainId);
+  if (local) return local;
   const raw = RAW[chainId];
   if (raw === undefined || raw === null) return null;
   assertDeployment(chainId, raw);

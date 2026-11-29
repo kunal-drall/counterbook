@@ -150,11 +150,13 @@ function Cell({
 }
 
 function Provenance({ snap }: { snap: SnapshotState }) {
+  const { net } = useNetwork();
   const m = snap.market;
   if (!m) return null;
   const addrs = m.calls.map((c) => shortHex(c.address, 2, 3));
   return (
     <p className="type-label leading-[1.45]">
+      {net.localDevnet ? <span className="text-brass-bright">Local devnet mocks, mirrored from mainnet every second. </span> : null}
       <span className="hidden lg:inline">
         eth_call to{" "}
         {addrs.map((a, i) => (

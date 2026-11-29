@@ -9,7 +9,10 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "contracts:build": "cd contracts && forge build",
-    "contracts:test": "cd contracts && forge test"
+    "contracts:test": "cd contracts && forge test",
+    "devnet": "node --experimental-transform-types --no-warnings --import ./tools/local-devnet/lib/register.mjs tools/local-devnet/devnet.mjs",
+    "devnet:scenario": "node --experimental-transform-types --no-warnings --import ./tools/local-devnet/lib/register.mjs tools/local-devnet/scenario.mjs",
+    "devnet:capture": "node --experimental-transform-types --no-warnings --import ./tools/local-devnet/lib/register.mjs tools/local-devnet/capture.mjs"
   },
   "engines": {
     "node": "22.x"

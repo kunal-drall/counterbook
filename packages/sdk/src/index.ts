@@ -119,6 +119,7 @@ export * from './hyperCore';
 export * from './abis';
 
 // deployments, v4 helpers, explorer links
-export { getDeployment, InvalidDeploymentError, type Deployment, type PoolKey } from './deployments';
+export { getDeployment, getLocalDevnetDeployment, InvalidDeploymentError, type Deployment, type PoolKey } from './deployments';
+export { isLocalDevnet, localDevnetChainId, localDevnetEnv, withLocalDevnet, type LocalDevnetEnv } from './devnet';
 export { computePoolId, DYNAMIC_FEE_FLAG, OVERRIDE_FEE_FLAG } from './v4';
 export { explorer, EVM_EXPLORER_URL } from './explorer';

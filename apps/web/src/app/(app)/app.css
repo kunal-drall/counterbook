@@ -158,6 +158,16 @@
 }
 
 /* Hatched band for testnet, so the network can't be mistaken at a glance. */
+/* Dev-only local devnet banner (NEXT_PUBLIC_LOCAL_DEVNET=1): brass with a diagonal stripe, ink text. */
+.devnet-stripe {
+  background-color: var(--color-brass-bright);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--color-brass) 55%, transparent) 0 6px,
+    transparent 6px 14px
+  );
+}
+
 .hatch {
   background-image: repeating-linear-gradient(
     -45deg,

@@ -2,6 +2,7 @@ import type { Address, Chain } from 'viem';
 import { ADDRESSES, ADDRESSES_TESTNET } from './addresses';
 import { hyperEvm, hyperEvmTestnet, type SupportedChainId } from './chains';
 import { getDeployment, type Deployment } from './deployments';
+import { localDevnetChainId, localDevnetEnv, withLocalDevnet } from './devnet';
 import { MANDATE_HYPE_USDC, MANDATE_HYPE_USDC_TESTNET, type Mandate } from './mandate';
 
 /** HyperCore info API endpoints (POST JSON). Source: Hyperliquid docs, info endpoint. */
@@ -50,6 +51,25 @@ export interface NetworkConfig {
   v4: V4Addresses | null;
   /** Counterbook deployment record, or `null` if not deployed on this chain yet. */
   deployment: Deployment | null;
+  /**
+   * Dev-only: true when the local devnet overrides are on for this chain (NEXT_PUBLIC_LOCAL_DEVNET=1, see
+   * `devnet.ts`). Then `chain` points at the local RPC, `deployment` and `v4` come from the local record and
+   * `infoApiUrl` is the devnet's simulated HyperCore. Always false in production.
+   */
+  localDevnet: boolean;
+}
+
+/** Applies the dev-only local devnet overrides to a config; returns it unchanged when they are off. */
+function devnet(cfg: NetworkConfig): NetworkConfig {
+  if (localDevnetChainId() !== cfg.chainId || !cfg.deployment) return cfg;
+  const env = localDevnetEnv();
+  return {
+    ...cfg,
+    chain: withLocalDevnet(cfg.chain),
+    v4: cfg.deployment.uniswap ?? cfg.v4,
+    infoApiUrl: env.infoUrl[cfg.chainId] ?? cfg.infoApiUrl,
+    localDevnet: true,
+  };
 }
 
 /**
@@ -59,7 +79,7 @@ export interface NetworkConfig {
 export function getNetworkConfig(chainId: number): NetworkConfig {
   if (chainId === 999) {
     const deployment = getDeployment(999);
-    return {
+    return devnet({
       chainId: 999,
       chain: hyperEvm,
       addresses: ADDRESSES,
@@ -76,11 +96,12 @@ export function getNetworkConfig(chainId: number): NetworkConfig {
         permit2: ADDRESSES.permit2,
       },
       deployment,
-    };
+      localDevnet: false,
+    });
   }
   if (chainId === 998) {
     const deployment = getDeployment(998);
-    return {
+    return devnet({
       chainId: 998,
       chain: hyperEvmTestnet,
       addresses: ADDRESSES_TESTNET,
@@ -90,7 +111,8 @@ export function getNetworkConfig(chainId: number): NetworkConfig {
       coreExplorerUrl: CORE_EXPLORER_URL[998],
       v4: deployment?.uniswap ?? null,
       deployment,
-    };
+      localDevnet: false,
+    });
   }
   throw new Error(`Unsupported chainId ${chainId}: Counterbook supports 999 (HyperEVM) and 998 (HyperEVM testnet)`);
 }

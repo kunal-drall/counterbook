@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { erc20Abi, type Hex } from "viem";
-import { useReadContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
+import { erc20Abi, zeroAddress, type Hex } from "viem";
+import { useBalance, useReadContract, useReadContracts, useSimulateContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import { counterbookVaultAbi } from "@counterbook/sdk";
-import { describeError } from "../lib/errors";
+import { describeError, type ErrorContext } from "../lib/errors";
 import { fmtNum, fmtUnits, parseAmount, shortHex, unitsToNumber } from "../lib/format";
 import { explorerTxUrl } from "../lib/links";
 import { NETWORK_LABEL } from "../state/chain";
@@ -12,7 +12,7 @@ import { useNetwork } from "../state/network";
 import { useAccountState } from "../data/useAccountState";
 import type { VaultView } from "../data/vaultView";
 import { AmountField, Button, Note, Pane, Tabs, TabPanel, cx, type TabItem } from "./ui";
-import { ConnectButton, SwitchChainButton, useWallet } from "./Wallet";
+import { ConnectButton, SwitchChainButton, useDevnetWalletCheck, useWallet } from "./Wallet";
 
 type Mode = "deposit" | "redeem" | "claim";
 const MODES: readonly TabItem<Mode>[] = [
@@ -35,9 +35,10 @@ export function TicketPane({ vault, className }: { vault: VaultView | null; clas
   return (
     <Pane
       title="Your position"
-      source={deployed ? `${NETWORK_LABEL[chainId].long}` : "Not deployed"}
+      source={deployed ? (net.localDevnet ? "Local devnet" : `${NETWORK_LABEL[chainId].long}`) : "Not deployed"}
       className={className}
-      bodyClassName="flex flex-col"
+      // The desktop layout fixes pane heights; the form scrolls inside its pane instead of spilling over the next one.
+      bodyClassName="pane-scroll flex flex-col"
     >
       <Tabs items={MODES} value={mode} onChange={setMode} label="Vault action" idPrefix={`${id}-ticket`} className="border-b border-slate px-1" size="sm" />
       {MODES.map((m) => (
@@ -82,8 +83,9 @@ function NotDeployedNote({ action }: { action: string }) {
 function guardFor(vault: VaultView | null, kind: Mode): string | null {
   if (!vault) return "Reading the vault…";
   if (kind === "deposit" && vault.depositsPaused) return "Deposits are paused by the curator. Redemptions stay open.";
-  if (kind !== "claim" && vault.inTransit)
-    return "Funds are moving between HyperEVM and HyperCore. Deposits and redemptions resume when the transfer lands, usually within a few blocks.";
+  // Only deposits wait for a sweep's transfer; redemptions are pro rata per bucket and go through.
+  if (kind === "deposit" && vault.inTransit)
+    return "Funds are moving between HyperEVM and HyperCore. Deposits resume when the transfer lands, usually within a few blocks. Redemptions stay open.";
   if (kind !== "claim" && !vault.ok)
     return "The HyperCore book is dislocated from the perp oracle or a read failed, so the vault is not accepting deposits or redemptions this block.";
   return null;
@@ -111,13 +113,25 @@ function Slippage({ value, onChange }: { value: number; onChange: (bp: number) =
   );
 }
 
-function TxStatus({ hash, confirmed, error, doneText }: { hash?: Hex; confirmed: boolean; error: unknown; doneText: string }) {
+function TxStatus({
+  hash,
+  confirmed,
+  error,
+  doneText,
+  context,
+}: {
+  hash?: Hex;
+  confirmed: boolean;
+  error: unknown;
+  doneText: string;
+  context?: ErrorContext;
+}) {
   const { net } = useNetwork();
   const url = hash ? explorerTxUrl(net, hash) : null;
   if (!hash && !error) return null;
   return (
     <div role="status" aria-live="polite" className="text-[12.5px] leading-[1.5]">
-      {error ? <p className="text-oxide-bright">{describeError(error)}</p> : null}
+      {error ? <p className="text-oxide-bright">{describeError(error, context)}</p> : null}
       {hash ? (
         <p className={confirmed ? "text-patina-bright" : "text-transit"}>
           {confirmed ? doneText : "Submitted. Waiting for the block…"}{" "}
@@ -139,6 +153,8 @@ function TxStatus({ hash, confirmed, error, doneText }: { hash?: Hex; confirmed:
 
 function ActionGate({ children }: { children: React.ReactNode }) {
   const w = useWallet();
+  const { net } = useNetwork();
+  const devnetCheck = useDevnetWalletCheck();
   if (!w.connected) {
     return (
       <div className="flex flex-col gap-1.5">
@@ -148,6 +164,16 @@ function ActionGate({ children }: { children: React.ReactNode }) {
     );
   }
   if (!w.onRightChain) return <SwitchChainButton />;
+  if (devnetCheck === "checking") return <p className="text-[12.5px] text-steel">Checking that your wallet is connected to the local devnet…</p>;
+  if (devnetCheck === "mismatch") {
+    return (
+      <Note tone="error" title="Your wallet is not on this local devnet">
+        It reports chain {net.chainId}, but its RPC has a different chain history and no vault at this address, so a transaction would
+        go to another network (HyperEVM mainnet uses the same chain id). Writes are blocked. Point the wallet&rsquo;s chain {net.chainId}{" "}
+        RPC at <span className="font-mono text-[11px]">{net.chain.rpcUrls.default.http[0]}</span>, ideally in a separate browser profile.
+      </Note>
+    );
+  }
   return <>{children}</>;
 }
 
@@ -162,31 +188,55 @@ function Deposit({ vault }: { vault: VaultView | null }) {
   const quote = net.mandate.quote;
   const [a0, setA0] = useState("");
   const [a1, setA1] = useState("");
+  // Deposits are proportional to the vault's net composition, so only one side is typed: the other is paired.
+  const [lead, setLead] = useState<"base" | "quote">("base");
   const [slip, setSlip] = useState<number>(50);
   const ids = useId();
 
-  const amt0 = parseAmount(a0, base.evmDecimals);
-  const amt1 = parseAmount(a1, quote.evmDecimals);
-  const bad0 = a0 !== "" && amt0 == null;
-  const bad1 = a1 !== "" && amt1 == null;
-  const over0 = amt0 != null && acct.hype != null && amt0 > acct.hype;
-  const over1 = amt1 != null && acct.usdc != null && amt1 > acct.usdc;
-  const any = (amt0 ?? 0n) > 0n || (amt1 ?? 0n) > 0n;
+  // The first deposit (empty vault) sets the composition: both amounts are free.
+  const first = vault != null && (vault.totalSupply ?? 0) === 0;
+  const mix =
+    vault?.legs && vault.legs.total.base - vault.legs.claims.base > 0 && vault.legs.total.quote - vault.legs.claims.quote > 0
+      ? (vault.legs.total.quote - vault.legs.claims.quote) / (vault.legs.total.base - vault.legs.claims.base)
+      : null;
+  const paired = !first && mix != null;
 
+  const typed0 = parseAmount(a0, base.evmDecimals);
+  const typed1 = parseAmount(a1, quote.evmDecimals);
+  const bad0 = (!paired || lead === "base") && a0 !== "" && typed0 == null;
+  const bad1 = (!paired || lead === "quote") && a1 !== "" && typed1 == null;
+
+  // quoteDeposit arguments. Paired: the typed side exactly, the other side 0.1% above the vault's ratio so
+  // the typed side is the limiting one; quoteDeposit then returns the exact amounts the vault takes.
+  let q0: bigint | null = typed0;
+  let q1: bigint | null = typed1;
+  if (paired && lead === "base") q1 = typed0 != null ? floatToUnits(unitsToNumber(typed0, base.evmDecimals) * (mix ?? 0) * 1.001, quote.evmDecimals) : null;
+  if (paired && lead === "quote") {
+    q0 = typed1 != null && mix ? floatToUnits((unitsToNumber(typed1, quote.evmDecimals) / mix) * 1.001, base.evmDecimals) : null;
+  }
+  const any = (q0 ?? 0n) > 0n || (q1 ?? 0n) > 0n;
   const guard = guardFor(vault, "deposit");
 
   const preview = useReadContract({
     address: dep?.vault,
     abi: counterbookVaultAbi,
-    functionName: "previewDeposit",
-    args: [amt0 ?? 0n, amt1 ?? 0n],
+    functionName: "quoteDeposit",
+    args: [q0 ?? 0n, q1 ?? 0n],
     chainId: net.chainId,
     query: { enabled: !!dep && any && !bad0 && !bad1, refetchInterval: 4_000 },
   });
-  const shares = preview.data as bigint | undefined;
+  const quoted = any ? (preview.data as readonly [bigint, bigint, bigint] | undefined) : undefined;
+  const shares = quoted?.[0];
   const minShares = shares != null ? (shares * BigInt(10_000 - slip)) / 10_000n : undefined;
+  // What the transaction sends: the exact amounts the vault takes (msg.value = HYPE taken; only that USDC is approved and pulled).
+  const send0 = paired ? quoted?.[1] : typed0;
+  const send1 = paired ? quoted?.[2] : typed1;
+  const over0 = send0 != null && acct.hype != null && send0 > acct.hype;
+  const over1 = send1 != null && acct.usdc != null && send1 > acct.usdc;
+  const derived0 = paired && lead === "quote" ? (quoted ? fmtPlain(quoted[1], base.evmDecimals, 6) : "") : a0;
+  const derived1 = paired && lead === "base" ? (quoted ? fmtPlain(quoted[2], quote.evmDecimals, quote.evmDecimals) : "") : a1;
 
-  const needsApproval = !!dep && (amt1 ?? 0n) > 0n && (acct.allowance ?? 0n) < (amt1 ?? 0n);
+  const needsApproval = !!dep && (send1 ?? 0n) > 0n && (acct.allowance ?? 0n) < (send1 ?? 0n);
 
   const approve = useWriteContract();
   const approveRcpt = useWaitForTransactionReceipt({ hash: approve.data, chainId: net.chainId });
@@ -198,8 +248,11 @@ function Deposit({ vault }: { vault: VaultView | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [approveRcpt.isSuccess, depositRcpt.isSuccess]);
 
-  const valueQuote =
-    vault?.price != null ? unitsToNumber(amt0 ?? 0n, base.evmDecimals) * vault.price + unitsToNumber(amt1 ?? 0n, quote.evmDecimals) : null;
+  const used0 = quoted ? quoted[1] : (send0 ?? 0n);
+  const used1 = quoted ? quoted[2] : (send1 ?? 0n);
+  const valueQuote = vault?.price != null ? unitsToNumber(used0, base.evmDecimals) * vault.price + unitsToNumber(used1, quote.evmDecimals) : null;
+  const unused0 = !paired && quoted && typed0 != null && typed0 > quoted[1] ? typed0 - quoted[1] : 0n;
+  const unused1 = !paired && quoted && typed1 != null && typed1 > quoted[2] ? typed1 - quoted[2] : 0n;
 
   if (!dep) {
     return (
@@ -214,18 +267,33 @@ function Deposit({ vault }: { vault: VaultView | null }) {
 
   const busy = approve.isPending || deposit.isPending || (approve.data && approveRcpt.isLoading) || (deposit.data && depositRcpt.isLoading);
   const inputError = bad0 || bad1 ? "Enter a number, like 1.5." : over0 ? `More ${base.symbol} than your wallet holds.` : over1 ? `More ${quote.symbol} than your wallet holds.` : null;
+  const set0 = (v: string) => {
+    setA0(v);
+    setLead("base");
+  };
+  const set1 = (v: string) => {
+    setA1(v);
+    setLead("quote");
+  };
 
   return (
     <>
+      <p className="text-[12px] leading-[1.5] text-steel">
+        {first
+          ? "The first deposit sets the vault's mix: enter any amounts of both."
+          : paired
+            ? `Deposits match the vault's current mix (about ${fmtNum(mix, 2)} ${quote.symbol} per ${base.symbol}). Type either side; the other is paired.`
+            : "The vault holds one token only; the deposit takes what matches it."}
+      </p>
       <AmountField
         id={`${ids}-d0`}
         label={`${base.symbol} (native)`}
         unit={base.symbol}
-        value={a0}
-        onChange={setA0}
+        value={derived0}
+        onChange={set0}
         invalid={bad0 || over0}
         hint={acct.hype != null ? `Wallet ${fmtUnits(acct.hype, 18, 4)}` : undefined}
-        onMax={acct.hype != null ? () => setA0(fmtPlain(acct.hype! > GAS_RESERVE_WEI ? acct.hype! - GAS_RESERVE_WEI : 0n, 18, 6)) : undefined}
+        onMax={acct.hype != null ? () => set0(fmtPlain(acct.hype! > GAS_RESERVE_WEI ? acct.hype! - GAS_RESERVE_WEI : 0n, 18, 6)) : undefined}
         maxLabel="Max"
         describedBy={inputError ? `${ids}-err` : undefined}
       />
@@ -233,11 +301,11 @@ function Deposit({ vault }: { vault: VaultView | null }) {
         id={`${ids}-d1`}
         label={quote.symbol}
         unit={quote.symbol}
-        value={a1}
-        onChange={setA1}
+        value={derived1}
+        onChange={set1}
         invalid={bad1 || over1}
         hint={acct.usdc != null ? `Wallet ${fmtUnits(acct.usdc, quote.evmDecimals, 2)}` : undefined}
-        onMax={acct.usdc != null ? () => setA1(fmtPlain(acct.usdc!, quote.evmDecimals, quote.evmDecimals)) : undefined}
+        onMax={acct.usdc != null ? () => set1(fmtPlain(acct.usdc!, quote.evmDecimals, quote.evmDecimals)) : undefined}
         describedBy={inputError ? `${ids}-err` : undefined}
       />
       {inputError ? (
@@ -249,12 +317,24 @@ function Deposit({ vault }: { vault: VaultView | null }) {
 
       <dl className="flex flex-col border-y border-slate py-1.5">
         <PreviewRow label="Value at the book mid">{valueQuote != null && any ? `${fmtNum(valueQuote, 2)} ${quote.symbol}` : ""}</PreviewRow>
-        <PreviewRow label="Shares, previewDeposit">
+        <PreviewRow label="Shares, quoteDeposit">
           {preview.isFetching && shares == null ? "Reading…" : shares != null ? fmtUnits(shares, SHARE_DECIMALS, 4) : ""}
         </PreviewRow>
+        {quoted ? (
+          <PreviewRow label="The vault takes">
+            {`${fmtUnits(quoted[1], base.evmDecimals, 4)} ${base.symbol} + ${fmtUnits(quoted[2], quote.evmDecimals, 2)} ${quote.symbol}`}
+          </PreviewRow>
+        ) : null}
+        {unused0 > 0n || unused1 > 0n ? (
+          <PreviewRow label="Not used">
+            {[unused0 > 0n ? `${fmtUnits(unused0, base.evmDecimals, 4)} ${base.symbol}` : null, unused1 > 0n ? `${fmtUnits(unused1, quote.evmDecimals, 2)} ${quote.symbol}` : null]
+              .filter(Boolean)
+              .join(" + ")}
+          </PreviewRow>
+        ) : null}
         <PreviewRow label={`Minimum shares at ${(slip / 100).toFixed(1)}%`}>{minShares != null ? fmtUnits(minShares, SHARE_DECIMALS, 4) : ""}</PreviewRow>
       </dl>
-      {preview.error ? <p className="text-[12px] text-oxide-bright">{describeError(preview.error)}</p> : null}
+      {preview.error ? <p className="text-[12px] text-oxide-bright">{describeError(preview.error, "deposit")}</p> : null}
 
       <ActionGate>
         {guard ? (
@@ -264,22 +344,22 @@ function Deposit({ vault }: { vault: VaultView | null }) {
             variant="primary"
             className="w-full"
             disabled={!!busy || !!inputError}
-            onClick={() => approve.mutate({ address: quote.address, abi: erc20Abi, functionName: "approve", args: [dep.vault, amt1 ?? 0n], chainId: net.chainId })}
+            onClick={() => approve.mutate({ address: quote.address, abi: erc20Abi, functionName: "approve", args: [dep.vault, send1 ?? 0n], chainId: net.chainId })}
           >
-            {approve.isPending ? "Confirm in your wallet…" : approve.data && approveRcpt.isLoading ? "Approving…" : `Approve ${fmtUnits(amt1 ?? 0n, quote.evmDecimals, 2)} ${quote.symbol}`}
+            {approve.isPending ? "Confirm in your wallet…" : approve.data && approveRcpt.isLoading ? "Approving…" : `Approve ${fmtUnits(send1 ?? 0n, quote.evmDecimals, 2)} ${quote.symbol}`}
           </Button>
         ) : (
           <Button
             variant="primary"
             className="w-full"
-            disabled={!any || !!busy || !!inputError || minShares == null}
+            disabled={!any || !!busy || !!inputError || minShares == null || send0 == null || send1 == null}
             onClick={() =>
               deposit.mutate({
                 address: dep.vault,
                 abi: counterbookVaultAbi,
                 functionName: "deposit",
-                args: [amt0 ?? 0n, amt1 ?? 0n, minShares ?? 0n, w.address!],
-                value: amt0 ?? 0n,
+                args: [send0 ?? 0n, send1 ?? 0n, minShares ?? 0n, w.address!],
+                value: send0 ?? 0n,
                 chainId: net.chainId,
               })
             }
@@ -289,7 +369,7 @@ function Deposit({ vault }: { vault: VaultView | null }) {
         )}
       </ActionGate>
       <TxStatus hash={approve.data} confirmed={approveRcpt.isSuccess} error={approve.error ?? approveRcpt.error} doneText={`Approved ${quote.symbol}.`} />
-      <TxStatus hash={deposit.data} confirmed={depositRcpt.isSuccess} error={deposit.error ?? depositRcpt.error} doneText="Deposited." />
+      <TxStatus hash={deposit.data} confirmed={depositRcpt.isSuccess} error={deposit.error ?? depositRcpt.error} doneText="Deposited." context="deposit" />
       <WalletBalances />
     </>
   );
@@ -313,7 +393,7 @@ function Redeem({ vault }: { vault: VaultView | null }) {
   const bad = s !== "" && shares == null;
   const over = shares != null && acct.shares != null && shares > acct.shares;
 
-  // Estimate only: the contract computes exact amounts from the position at execution.
+  // Before a wallet is connected: an estimate from vault.nav() (legs valued at the book mid).
   const est = useMemo(() => {
     if (!vault?.legs || !vault.totalSupply || shares == null || shares === 0n) return null;
     const f = unitsToNumber(shares, SHARE_DECIMALS) / vault.totalSupply;
@@ -326,8 +406,22 @@ function Redeem({ vault }: { vault: VaultView | null }) {
     };
   }, [vault, shares]);
 
-  const min0 = est ? toUnits(est.now0 * (1 - slip / 10_000), base.evmDecimals) : undefined;
-  const min1 = est ? toUnits(est.now1 * (1 - slip / 10_000), quote.evmDecimals) : undefined;
+  // The minimums come from the exact amounts: redeem() simulated (eth_call) from the wallet on the latest
+  // block. The position is removed at the pool price, not the book mid nav() values it at, and claims
+  // already outstanding change the idle and book-leg split; a 2 bp pool-to-book gap moves a ±4% range's
+  // legs by about 0.5%, so minimums derived from nav() would trip the default slippage tolerance.
+  const sim = useSimulateContract({
+    address: dep?.vault,
+    abi: counterbookVaultAbi,
+    functionName: "redeem",
+    args: [shares ?? 0n, 0n, 0n, w.address ?? zeroAddress],
+    account: w.address,
+    chainId: net.chainId,
+    query: { enabled: !!dep && !!w.address && w.onRightChain && shares != null && shares > 0n && !over && !guard, refetchInterval: 4_000 },
+  });
+  const exact = sim.data?.result as readonly [bigint, bigint, bigint, bigint] | undefined;
+  const min0 = exact ? (exact[0] * BigInt(10_000 - slip)) / 10_000n : undefined;
+  const min1 = exact ? (exact[1] * BigInt(10_000 - slip)) / 10_000n : undefined;
 
   const redeem = useWriteContract();
   const rcpt = useWaitForTransactionReceipt({ hash: redeem.data, chainId: net.chainId });
@@ -370,14 +464,32 @@ function Redeem({ vault }: { vault: VaultView | null }) {
       ) : null}
       <Slippage value={slip} onChange={setSlip} />
       <dl className="flex flex-col border-y border-slate py-1.5">
-        <PreviewRow label="Paid now, estimate">
-          {est ? `${fmtNum(est.now0, 4)} ${base.symbol} + ${fmtNum(est.now1, 2)} ${quote.symbol}` : ""}
+        <PreviewRow label={exact ? "Paid now" : "Paid now, estimate"}>
+          {exact
+            ? `${fmtUnits(exact[0], base.evmDecimals, 4)} ${base.symbol} + ${fmtUnits(exact[1], quote.evmDecimals, 2)} ${quote.symbol}`
+            : est
+              ? `${fmtNum(est.now0, 4)} ${base.symbol} + ${fmtNum(est.now1, 2)} ${quote.symbol}`
+              : ""}
         </PreviewRow>
         <PreviewRow label="Claim on the book leg">
-          {est ? `${fmtNum(est.claim0, 4)} ${base.symbol} + ${fmtNum(est.claim1, 2)} ${quote.symbol}` : ""}
+          {exact
+            ? `${fmtUnits(exact[2], base.evmDecimals, 4)} ${base.symbol} + ${fmtUnits(exact[3], quote.evmDecimals, 2)} ${quote.symbol}`
+            : est
+              ? `${fmtNum(est.claim0, 4)} ${base.symbol} + ${fmtNum(est.claim1, 2)} ${quote.symbol}`
+              : ""}
         </PreviewRow>
+        {exact ? (
+          <PreviewRow label={`Minimums at ${(slip / 100).toFixed(1)}%`}>
+            {`${fmtUnits(min0 ?? 0n, base.evmDecimals, 4)} ${base.symbol} + ${fmtUnits(min1 ?? 0n, quote.evmDecimals, 2)} ${quote.symbol}`}
+          </PreviewRow>
+        ) : null}
       </dl>
-      <p className="text-[12px] leading-[1.5] text-steel">Estimated from vault.nav(); the contract computes exact amounts and enforces your minimums.</p>
+      {sim.error && shares ? <p className="text-[12px] text-oxide-bright">{describeError(sim.error)}</p> : null}
+      <p className="text-[12px] leading-[1.5] text-steel">
+        {exact
+          ? "Simulated from your wallet on the latest block; the contract enforces your minimums when the transaction lands."
+          : "Estimated from vault.nav(). Connect a wallet holding shares for the exact amounts."}
+      </p>
       <ActionGate>
         {guard ? (
           <Note tone="warn">{guard}</Note>
@@ -417,6 +529,21 @@ function Claim() {
   const quote = net.mandate.quote;
   const claim = useWriteContract();
   const rcpt = useWaitForTransactionReceipt({ hash: claim.data, chainId: net.chainId });
+  // claim() pays per token as far as the EVM balances of the vault and its CoreAgent reach (first come,
+  // first served); claimOf().ready means the whole claim is payable now.
+  const c = acct.claim;
+  const has = !!c && (c.amount0 > 0n || c.amount1 > 0n);
+  const reads = { query: { enabled: !!dep && has, refetchInterval: 4_000 }, chainId: net.chainId } as const;
+  const vaultHype = useBalance({ address: dep?.vault, ...reads });
+  const agentHype = useBalance({ address: dep?.coreAgent, ...reads });
+  const usdcBal = useReadContracts({
+    allowFailure: true,
+    contracts: [
+      { address: quote.address, abi: erc20Abi, functionName: "balanceOf", args: [dep?.vault ?? zeroAddress], chainId: net.chainId },
+      { address: quote.address, abi: erc20Abi, functionName: "balanceOf", args: [dep?.coreAgent ?? zeroAddress], chainId: net.chainId },
+    ],
+    query: reads.query,
+  });
   useEffect(() => {
     if (rcpt.isSuccess) void acct.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -424,14 +551,18 @@ function Claim() {
 
   if (!dep) return <NotDeployedNote action="Claiming" />;
 
-  const c = acct.claim;
-  const has = !!c && (c.amount0 > 0n || c.amount1 > 0n);
+  const evm0 = vaultHype.data && agentHype.data ? vaultHype.data.value + agentHype.data.value : undefined;
+  const u = usdcBal.data;
+  const evm1 = u && u[0]?.status === "success" && u[1]?.status === "success" ? (u[0].result as bigint) + (u[1].result as bigint) : undefined;
+  const now0 = c && evm0 != null ? (c.amount0 < evm0 ? c.amount0 : evm0) : undefined;
+  const now1 = c && evm1 != null ? (c.amount1 < evm1 ? c.amount1 : evm1) : undefined;
+  const partial = !!c && !c.ready && ((now0 ?? 0n) > 0n || (now1 ?? 0n) > 0n);
 
   return (
     <>
       <p className="text-[12.5px] leading-[1.5] text-steel">
-        A claim is your share of the book leg from a redemption. It becomes claimable after a sweep brings those funds from HyperCore to
-        HyperEVM.
+        A claim is your share of the book leg from a redemption. It is paid from HyperEVM balances; a sweep brings the rest from HyperCore.
+        Claiming pays what is there now, per token, and the remainder stays claimable.
       </p>
       <ActionGate>
         {!c ? (
@@ -441,22 +572,29 @@ function Claim() {
         ) : (
           <div className="flex flex-col gap-3">
             <dl className="flex flex-col border-y border-slate py-1.5">
-              <PreviewRow label={base.symbol}>{fmtUnits(c.amount0, base.evmDecimals, 6)}</PreviewRow>
-              <PreviewRow label={quote.symbol}>{fmtUnits(c.amount1, quote.evmDecimals, 2)}</PreviewRow>
-              <PreviewRow label="Status">{c.ready ? "Ready" : "Waiting for the next sweep"}</PreviewRow>
+              <PreviewRow label={`Claim, ${base.symbol}`}>{fmtUnits(c.amount0, base.evmDecimals, 6)}</PreviewRow>
+              <PreviewRow label={`Claim, ${quote.symbol}`}>{fmtUnits(c.amount1, quote.evmDecimals, 2)}</PreviewRow>
+              {!c.ready && now0 != null && now1 != null ? (
+                <PreviewRow label="Payable now">
+                  {`${fmtUnits(now0, base.evmDecimals, 6)} ${base.symbol} + ${fmtUnits(now1, quote.evmDecimals, 2)} ${quote.symbol}`}
+                </PreviewRow>
+              ) : null}
+              <PreviewRow label="Status">
+                {c.ready ? "Ready: the whole claim is payable" : partial ? "Partly payable now; the rest after the next sweep" : "Waiting for the next sweep"}
+              </PreviewRow>
             </dl>
             <Button
               variant="primary"
               className="w-full"
-              disabled={!c.ready || claim.isPending || (!!claim.data && rcpt.isLoading)}
+              disabled={!(c.ready || partial) || claim.isPending || (!!claim.data && rcpt.isLoading)}
               onClick={() => claim.mutate({ address: dep.vault, abi: counterbookVaultAbi, functionName: "claim", args: [w.address!], chainId: net.chainId })}
             >
-              {claim.isPending ? "Confirm in your wallet…" : claim.data && rcpt.isLoading ? "Claiming…" : "Claim"}
+              {claim.isPending ? "Confirm in your wallet…" : claim.data && rcpt.isLoading ? "Claiming…" : c.ready ? "Claim" : "Claim what is payable now"}
             </Button>
           </div>
         )}
       </ActionGate>
-      <TxStatus hash={claim.data} confirmed={rcpt.isSuccess} error={claim.error ?? rcpt.error} doneText="Claimed." />
+      <TxStatus hash={claim.data} confirmed={rcpt.isSuccess} error={claim.error ?? rcpt.error} doneText="Claimed." context="claim" />
     </>
   );
 }
@@ -472,18 +610,17 @@ function PreviewRow({ label, children }: { label: string; children: React.ReactN
   );
 }
 
+/** A positive float to base units, rounded up (display-precision pairing; the contract quote is exact). */
+function floatToUnits(n: number, decimals: number): bigint {
+  if (!Number.isFinite(n) || n <= 0) return 0n;
+  const d = Math.min(decimals, 12);
+  return BigInt(Math.ceil(n * 10 ** d)) * 10n ** BigInt(decimals - d);
+}
+
 /** Base units to a plain decimal string for an input (no grouping), truncated. */
 function fmtPlain(v: bigint, decimals: number, shown: number): string {
   const base = 10n ** BigInt(decimals);
   const whole = v / base;
   const frac = (v % base).toString().padStart(decimals, "0").slice(0, shown).replace(/0+$/, "");
   return frac ? `${whole}.${frac}` : whole.toString();
-}
-
-function toUnits(n: number, decimals: number): bigint {
-  if (!Number.isFinite(n) || n <= 0) return 0n;
-  // Round down so the minimum never exceeds what the estimate supports.
-  const d = Math.min(decimals, 12);
-  const floored = Math.floor(n * 10 ** d) / 10 ** d;
-  return parseAmount(floored.toFixed(d), decimals) ?? 0n;
 }
