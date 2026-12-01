@@ -1,0 +1,1203 @@
+/*
+ * Counterbook pitch deck (/pitch). Built on the landing's semantics (landing.css :root):
+ * paper, carbon, pencil, guide; brass only for the vault's counterweight; patina and oxide
+ * only for drawn book bars; transit dashed for an order still resting on HyperCore.
+ *
+ * Units
+ *   --u  one design unit of the 1600 x 900 stage (100cqw / 1600 against the stage container)
+ *   --f  one design unit of a figure (100cqw / figure width against the figure container)
+ * A figure never uses --u inside itself, and nothing outside a figure uses --f.
+ */
+
+@property --tilt {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
+
+/* ---------- Deck and stage ---------- */
+
+.pk-deck {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--cb-paper);
+  color: var(--cb-ink);
+}
+.pk-deck[data-idle] {
+  cursor: none;
+}
+
+.pk-stage {
+  --u: calc(100cqw / 1600);
+  position: relative;
+  width: min(100vw, calc(100dvh * 16 / 9));
+  height: min(100dvh, calc(100vw * 9 / 16));
+  container: pk-stage / size;
+  touch-action: pan-y;
+}
+
+.pk-slide {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+/* The visible slide comes from <html data-pk-slide>, set before first paint. Out is instant, in fades. */
+html:not([data-pk-slide]) .pk-slide[data-n="1"],
+html[data-pk-slide="1"] .pk-slide[data-n="1"],
+html[data-pk-slide="2"] .pk-slide[data-n="2"],
+html[data-pk-slide="3"] .pk-slide[data-n="3"],
+html[data-pk-slide="4"] .pk-slide[data-n="4"],
+html[data-pk-slide="5"] .pk-slide[data-n="5"],
+html[data-pk-slide="6"] .pk-slide[data-n="6"],
+html[data-pk-slide="7"] .pk-slide[data-n="7"] {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out-quart);
+}
+
+/* ---------- Slide chrome ---------- */
+
+.pk-brand,
+.pk-count {
+  position: absolute;
+  top: calc(52 * var(--u));
+  margin: 0;
+  line-height: 1;
+}
+.pk-brand {
+  left: calc(96 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  font-size: calc(24 * var(--u));
+  font-weight: 700;
+  font-stretch: 112%;
+}
+.pk-brand-mark {
+  width: calc(32 * var(--u));
+  height: calc(25 * var(--u));
+}
+.pk-count {
+  right: calc(96 * var(--u));
+  font-size: calc(22 * var(--u));
+  font-weight: 500;
+  font-stretch: 87%;
+  color: var(--cb-pencil);
+}
+
+/* ---------- Shared type ---------- */
+
+.pk-body {
+  position: absolute;
+  inset: calc(140 * var(--u)) calc(96 * var(--u)) calc(72 * var(--u));
+  display: grid;
+}
+
+.pk-h {
+  margin: 0;
+  font-size: calc(68 * var(--u));
+  font-weight: 750;
+  font-stretch: 112%;
+  line-height: 1.04;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.pk-h--xl {
+  font-size: calc(140 * var(--u));
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 0.92;
+  letter-spacing: -0.025em;
+}
+
+.pk-copy {
+  margin: 0;
+  max-width: 30em;
+  font-size: calc(30 * var(--u));
+  font-weight: 400;
+  line-height: 1.36;
+  text-wrap: pretty;
+}
+.pk-copy--strong {
+  font-weight: 650;
+}
+.pk-lead {
+  font-weight: 700;
+}
+.pk-note {
+  margin: 0;
+  font-size: calc(21 * var(--u));
+  line-height: 1.4;
+  color: var(--cb-pencil);
+}
+.pk-hex {
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+  font-stretch: 100%;
+}
+
+/* ---------- Figures ---------- */
+
+.pk-fig {
+  position: relative;
+  width: 100%;
+  container-type: inline-size;
+}
+.pk-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pk-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pk-lab {
+  --ls: 20;
+  position: absolute;
+  margin: 0;
+  font-size: max(11px, calc(var(--ls) * var(--f)));
+  font-weight: 500;
+  font-stretch: 87%;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.pk-w {
+  position: absolute;
+  width: calc(40 * var(--f));
+  height: calc(47 * var(--f));
+}
+
+/* ---------- 1. Title ---------- */
+
+.pk-body--title {
+  inset: calc(64 * var(--u)) calc(96 * var(--u)) calc(76 * var(--u));
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr auto;
+  grid-template-areas:
+    "fig fig"
+    "name line";
+  column-gap: calc(96 * var(--u));
+  row-gap: calc(28 * var(--u));
+  align-items: end;
+}
+.pk-fig--hero {
+  --f: calc(100cqw / 1400);
+  grid-area: fig;
+  width: calc(1360 * var(--u));
+  aspect-ratio: 1400 / 520;
+  justify-self: center;
+  align-self: center;
+}
+.pk-hero-l1 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(318 * var(--f));
+  margin: 0;
+  text-align: center;
+  font-size: calc(132 * var(--f));
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.pk-hero-l2 {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(234 * var(--f));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: calc(48 * var(--f));
+  margin: 0;
+  font-size: calc(58 * var(--f));
+  font-weight: 500;
+  font-stretch: 72%;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pk-hero-l2 > span:first-child {
+  text-align: right;
+}
+.pk-hero-venue {
+  position: absolute;
+  top: calc(470 * var(--f));
+  margin: 0;
+  font-size: max(10px, calc(24 * var(--f)));
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+.pk-hero-venue--pool {
+  left: calc(260 * var(--f));
+}
+.pk-hero-venue--book {
+  left: calc(1140 * var(--f));
+}
+
+.pk-title-name {
+  grid-area: name;
+}
+.pk-name {
+  display: flex;
+  align-items: center;
+  gap: calc(20 * var(--u));
+  margin: 0;
+  font-size: calc(64 * var(--u));
+  font-weight: 750;
+  font-stretch: 112%;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.pk-name-mark {
+  flex: none;
+  width: calc(60 * var(--u));
+  height: calc(46 * var(--u));
+}
+.pk-occasion {
+  margin: calc(16 * var(--u)) 0 0;
+  font-size: calc(24 * var(--u));
+  line-height: 1.35;
+  color: var(--cb-pencil);
+}
+.pk-title-line {
+  grid-area: line;
+  margin: 0;
+  max-width: 21em;
+  font-size: calc(32 * var(--u));
+  line-height: 1.32;
+  text-wrap: pretty;
+}
+
+/* ---------- 2. Problem ---------- */
+
+.pk-body--problem {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "h h"
+    "f1 f2"
+    "t1 t2";
+  column-gap: calc(128 * var(--u));
+  row-gap: calc(28 * var(--u));
+}
+.pk-body--problem .pk-h {
+  grid-area: h;
+}
+/* both losses share rows, so the drawings and the sentences line up across the columns */
+.pk-loss {
+  display: contents;
+}
+.pk-loss .pk-fig {
+  align-self: end;
+}
+.pk-loss--1 .pk-fig {
+  grid-area: f1;
+}
+.pk-loss--1 .pk-copy {
+  grid-area: t1;
+}
+.pk-loss--2 .pk-fig {
+  grid-area: f2;
+}
+.pk-loss--2 .pk-copy {
+  grid-area: t2;
+}
+.pk-fig--stale,
+.pk-fig--skew {
+  --f: calc(100cqw / 640);
+  aspect-ratio: 640 / 300;
+}
+.pk-lab--book {
+  right: calc(30 * var(--f));
+  top: calc(64 * var(--f));
+}
+.pk-lab--pool {
+  left: calc(307 * var(--f));
+  top: calc(232 * var(--f));
+  translate: -50% 0;
+  color: var(--cb-pencil);
+}
+.pk-lab--gap {
+  left: calc(414 * var(--f));
+  top: calc(146 * var(--f));
+}
+.pk-glyph {
+  position: absolute;
+  top: calc(36 * var(--f));
+  width: calc(200 * var(--f));
+  height: calc(157 * var(--f));
+  color: var(--cb-ink);
+}
+.pk-glyph svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pk-glyph--a {
+  left: calc(40 * var(--f));
+}
+.pk-glyph--b {
+  left: calc(400 * var(--f));
+}
+.pk-lab--ga,
+.pk-lab--gb {
+  top: calc(214 * var(--f));
+  translate: -50% 0;
+}
+.pk-lab--ga {
+  left: calc(140 * var(--f));
+}
+.pk-lab--gb {
+  left: calc(500 * var(--f));
+}
+
+/* ---------- 3. Insight ---------- */
+
+.pk-body--insight {
+  grid-template-columns: calc(680 * var(--u)) 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "h fig"
+    "copy fig";
+  column-gap: calc(96 * var(--u));
+  row-gap: calc(48 * var(--u));
+}
+.pk-body--insight .pk-h {
+  grid-area: h;
+}
+.pk-insight-copy {
+  grid-area: copy;
+  display: flex;
+  flex-direction: column;
+  gap: calc(28 * var(--u));
+}
+.pk-fig--chain {
+  --f: calc(100cqw / 640);
+  grid-area: fig;
+  aspect-ratio: 640 / 520;
+  align-self: center;
+}
+.pk-lab--side {
+  --ls: 26;
+  top: calc(64 * var(--f));
+  font-weight: 700;
+  font-stretch: 100%;
+}
+.pk-lab--evm {
+  left: calc(12 * var(--f));
+}
+.pk-lab--core {
+  right: calc(12 * var(--f));
+}
+.pk-lab--contract,
+.pk-lab--spot,
+.pk-lab--read,
+.pk-lab--readhex,
+.pk-lab--write,
+.pk-lab--writehex {
+  translate: -50% 0;
+}
+.pk-lab--contract {
+  left: calc(82 * var(--f));
+  top: calc(300 * var(--f));
+}
+.pk-lab--spot {
+  left: calc(540 * var(--f));
+  top: calc(400 * var(--f));
+}
+.pk-lab--read,
+.pk-lab--readhex,
+.pk-lab--write,
+.pk-lab--writehex {
+  --ls: 19;
+  padding: 0 calc(6 * var(--f));
+  background: var(--cb-paper);
+}
+.pk-lab--read {
+  left: calc(305 * var(--f));
+  top: calc(170 * var(--f));
+}
+.pk-lab--readhex {
+  left: calc(305 * var(--f));
+  top: calc(214 * var(--f));
+}
+.pk-lab--write {
+  left: calc(295 * var(--f));
+  top: calc(302 * var(--f));
+}
+.pk-lab--writehex {
+  left: calc(295 * var(--f));
+  top: calc(346 * var(--f));
+}
+
+/* ---------- 4. Mechanism ---------- */
+
+.pk-body--mech {
+  inset: calc(140 * var(--u)) calc(96 * var(--u)) calc(44 * var(--u));
+  grid-template-columns: calc(800 * var(--u)) 1fr;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "h copy"
+    "fig fig";
+  column-gap: calc(64 * var(--u));
+  row-gap: calc(20 * var(--u));
+}
+.pk-body--mech .pk-h {
+  grid-area: h;
+  font-size: calc(58 * var(--u));
+}
+.pk-mech-copy {
+  grid-area: copy;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+}
+.pk-mech-copy .pk-copy {
+  font-size: calc(25 * var(--u));
+}
+.pk-fig--mech {
+  --f: calc(100cqw / 1400);
+  grid-area: fig;
+  width: calc(1160 * var(--u));
+  aspect-ratio: 1400 / 600;
+  justify-self: center;
+  align-self: end;
+}
+.pk-instr {
+  --L: calc(370 * var(--f));
+  position: absolute;
+  inset: 0;
+}
+.pk-beam,
+.pk-needle-layer {
+  rotate: var(--tilt);
+  transform-origin: calc(700 * var(--f)) calc(150 * var(--f));
+}
+.pk-pan--pool {
+  translate: calc(var(--L) * (1 - cos(var(--tilt)))) calc(var(--L) * sin(var(--tilt)) * -1);
+}
+.pk-pan--book {
+  translate: calc(var(--L) * (cos(var(--tilt)) - 1)) calc(var(--L) * sin(var(--tilt)));
+}
+.pk-formula {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(462 * var(--f));
+  margin: 0;
+  text-align: center;
+  font-size: calc(50 * var(--f));
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1;
+  white-space: nowrap;
+}
+.pk-w--s1 {
+  left: calc(404 * var(--f));
+  top: calc(383 * var(--f));
+}
+.pk-w--s2 {
+  left: calc(448 * var(--f));
+  top: calc(383 * var(--f));
+}
+.pk-w--s3 {
+  left: calc(426 * var(--f));
+  top: calc(336 * var(--f));
+}
+.pk-w--pending,
+.pk-w--brass {
+  left: calc(1172 * var(--f));
+  top: calc(383 * var(--f));
+}
+.pk-w--pending {
+  opacity: 0;
+}
+.pk-lab--hype,
+.pk-lab--usdc {
+  --ls: 17;
+  left: calc(200 * var(--f));
+  color: var(--cb-pencil);
+}
+.pk-lab--hype {
+  top: calc(214 * var(--f));
+}
+.pk-lab--usdc {
+  top: calc(392 * var(--f));
+}
+.pk-lab--price {
+  --ls: 17;
+  left: calc(386 * var(--f));
+  top: calc(299 * var(--f));
+}
+.pk-lab--order {
+  --ls: 17;
+  left: calc(940 * var(--f));
+  top: calc(404 * var(--f));
+}
+.pk-lab--resting {
+  opacity: 0;
+  color: var(--cb-pencil);
+}
+.pk-lab--filled {
+  color: var(--cb-brass-text);
+  font-weight: 600;
+}
+.pk-lab--arc {
+  --ls: 17;
+  translate: -50% 0;
+  color: var(--cb-pencil);
+}
+.pk-lab--hard-l {
+  left: calc(626 * var(--f));
+  top: calc(496 * var(--f));
+}
+.pk-lab--soft-l {
+  left: calc(675 * var(--f));
+  top: calc(503 * var(--f));
+}
+.pk-lab--soft-r {
+  left: calc(725 * var(--f));
+  top: calc(503 * var(--f));
+}
+.pk-lab--hard-r {
+  left: calc(774 * var(--f));
+  top: calc(496 * var(--f));
+}
+.pk-panlabel {
+  position: absolute;
+  top: calc(528 * var(--f));
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: calc(20 * var(--f));
+  line-height: 1.3;
+  color: var(--cb-pencil);
+}
+.pk-panlabel > span {
+  font-size: calc(26 * var(--f));
+  font-weight: 700;
+  color: var(--cb-ink);
+}
+.pk-panlabel--pool {
+  left: calc(168 * var(--f));
+}
+.pk-panlabel--book {
+  right: calc(168 * var(--f));
+  align-items: flex-end;
+  text-align: right;
+}
+
+/*
+ * The one motion moment: the vault starts skewed past the soft band with its maker order resting,
+ * the order fills (brass), and the beam settles level on a damped swing. Plays each time the slide opens.
+ */
+.pk-slide[data-active] .pk-instr {
+  animation: pk-settle 4.2s both;
+}
+.pk-slide[data-active] .pk-w--brass {
+  animation: pk-fill-in 4.2s both;
+}
+.pk-slide[data-active] .pk-w--pending {
+  animation: pk-fill-out 4.2s both;
+}
+/* the two labels swap in sequence rather than crossfading over each other */
+.pk-slide[data-active] .pk-lab--resting {
+  animation: pk-label-out 4.2s both;
+}
+.pk-slide[data-active] .pk-lab--filled {
+  animation: pk-label-in 4.2s both;
+}
+@keyframes pk-settle {
+  0%,
+  24% {
+    --tilt: -9.6deg;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.5, 1);
+  }
+  42% {
+    --tilt: 2.9deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  58% {
+    --tilt: -1.05deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  72% {
+    --tilt: 0.38deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  86% {
+    --tilt: -0.12deg;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    --tilt: 0deg;
+  }
+}
+@keyframes pk-fill-in {
+  0%,
+  10% {
+    opacity: 0;
+  }
+  22%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes pk-fill-out {
+  0%,
+  10% {
+    opacity: 1;
+  }
+  22%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pk-label-out {
+  0%,
+  9% {
+    opacity: 1;
+  }
+  13%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes pk-label-in {
+  0%,
+  14% {
+    opacity: 0;
+  }
+  20%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---------- 5. Curation ---------- */
+
+.pk-body--curation {
+  grid-template-columns: 1fr calc(620 * var(--u));
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "h h"
+    "list fig";
+  column-gap: calc(112 * var(--u));
+  row-gap: calc(56 * var(--u));
+}
+.pk-body--curation .pk-h {
+  grid-area: h;
+  max-width: 21em;
+  font-size: calc(62 * var(--u));
+}
+.pk-list {
+  grid-area: list;
+  align-self: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: calc(28 * var(--u));
+  line-height: 1.34;
+}
+.pk-list li {
+  padding: calc(16 * var(--u)) 0;
+  border-top: 1px solid var(--cb-guide-strong);
+  text-wrap: pretty;
+}
+.pk-list li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.pk-fig--bounds {
+  --f: calc(100cqw / 640);
+  grid-area: fig;
+  align-self: start;
+  aspect-ratio: 640 / 400;
+}
+.pk-lab--title {
+  --ls: 24;
+  left: calc(20 * var(--f));
+  top: calc(6 * var(--f));
+  font-weight: 650;
+  font-stretch: 100%;
+}
+.pk-lab--delay {
+  left: calc(275 * var(--f));
+  top: calc(52 * var(--f));
+  translate: -50% 0;
+}
+.pk-lab--p50 {
+  left: calc(336 * var(--f));
+  top: calc(140 * var(--f));
+  font-weight: 650;
+}
+.pk-lab--p35 {
+  right: calc(426 * var(--f));
+  top: calc(140 * var(--f));
+  font-weight: 650;
+}
+.pk-lab--p0,
+.pk-lab--p20,
+.pk-lab--p80,
+.pk-lab--p100,
+.pk-lab--bounds {
+  --ls: 18;
+  top: calc(214 * var(--f));
+  translate: -50% 0;
+}
+.pk-lab--p0 {
+  left: calc(20 * var(--f));
+  color: var(--cb-pencil);
+}
+.pk-lab--p100 {
+  left: calc(620 * var(--f));
+  color: var(--cb-pencil);
+}
+.pk-lab--p20 {
+  left: calc(140 * var(--f));
+}
+.pk-lab--p80 {
+  left: calc(500 * var(--f));
+}
+.pk-lab--bounds {
+  left: calc(320 * var(--f));
+  color: var(--cb-pencil);
+}
+.pk-w--legend {
+  left: calc(20 * var(--f));
+  top: calc(290 * var(--f));
+}
+.pk-lab--maker {
+  --ls: 22;
+  left: calc(80 * var(--f));
+  right: 0;
+  top: calc(286 * var(--f));
+  font-stretch: 100%;
+  font-weight: 450;
+  line-height: 1.32;
+  white-space: normal;
+}
+.pk-lab--demo {
+  --ls: 18;
+  left: calc(80 * var(--f));
+  top: calc(352 * var(--f));
+  color: var(--cb-pencil);
+}
+
+/* ---------- 6. Proof ---------- */
+
+.pk-body--proof {
+  inset: calc(140 * var(--u)) calc(96 * var(--u)) calc(56 * var(--u));
+  grid-template-rows: auto 1fr auto;
+  row-gap: calc(36 * var(--u));
+}
+.pk-ledger {
+  align-self: start;
+  margin: 0;
+}
+.pk-ledger-row {
+  display: grid;
+  grid-template-columns: calc(300 * var(--u)) 1fr;
+  column-gap: calc(40 * var(--u));
+  align-items: baseline;
+  padding: calc(11 * var(--u)) 0;
+  border-top: 1px solid var(--cb-guide-strong);
+}
+.pk-ledger-row:last-child {
+  border-bottom: 1px solid var(--cb-guide-strong);
+}
+.pk-ledger-fig {
+  margin: 0;
+  font-size: calc(46 * var(--u));
+  font-weight: 650;
+  font-stretch: 87%;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.pk-ledger-text {
+  margin: 0;
+  font-size: calc(27 * var(--u));
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+.pk-cmd {
+  font-weight: 650;
+  font-stretch: 87%;
+}
+
+/* ---------- 7. What's next ---------- */
+
+.pk-body--next {
+  grid-template-rows: auto auto auto 1fr;
+  row-gap: calc(60 * var(--u));
+}
+.pk-route {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  column-gap: calc(56 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-stop {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10 * var(--u));
+  padding-top: calc(46 * var(--u));
+}
+/* stops: filled for the next step, open for the ones after it; the path ahead is dashed */
+.pk-stop::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  box-sizing: border-box;
+  border: calc(3 * var(--u)) solid var(--cb-ink);
+  border-radius: 50%;
+  background: var(--cb-paper);
+}
+.pk-stop--now::before {
+  background: var(--cb-ink);
+}
+.pk-stop:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(10 * var(--u));
+  left: calc(34 * var(--u));
+  right: calc(-44 * var(--u));
+  border-top: calc(2.5 * var(--u)) dashed var(--cb-ink);
+}
+.pk-stop-name {
+  font-size: calc(44 * var(--u));
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1.05;
+}
+.pk-stop-note {
+  max-width: 17em;
+  font-size: calc(26 * var(--u));
+  line-height: 1.34;
+  text-wrap: pretty;
+}
+.pk-next-also {
+  max-width: 40em;
+}
+.pk-links {
+  align-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(16 * var(--u)) calc(44 * var(--u));
+  margin: 0;
+  font-size: calc(32 * var(--u));
+  font-weight: 600;
+}
+.pk-links-mark {
+  width: calc(44 * var(--u));
+  height: calc(34 * var(--u));
+}
+
+/* ---------- Controls (outside the stage; fade when the pointer rests) ---------- */
+
+.pk-controls {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  transition: opacity 320ms var(--ease-out-quart);
+}
+.pk-deck[data-idle] .pk-controls:not(:focus-within) {
+  opacity: 0;
+}
+.pk-rail {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-step,
+.pk-tick {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cb-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pk-step svg {
+  width: 16px;
+  height: 16px;
+}
+.pk-step:disabled {
+  color: var(--cb-guide-strong);
+  cursor: default;
+}
+.pk-step:not(:disabled):hover {
+  color: #000;
+}
+.pk-tick {
+  width: 24px;
+}
+.pk-tick::before {
+  content: "";
+  width: 16px;
+  height: 2px;
+  background: var(--cb-guide-strong);
+  transition: background-color 160ms var(--ease-out-quart);
+}
+.pk-tick:hover::before {
+  background: var(--cb-pencil);
+}
+.pk-tick[aria-current]::before {
+  height: 3px;
+  background: var(--cb-ink);
+}
+
+/* Small instruments (portrait phones): keep the drawing and the leg names, drop the fine labels. */
+@container (width < 760px) {
+  .pk-lab--arc,
+  .pk-lab--hype,
+  .pk-lab--usdc,
+  .pk-lab--price,
+  .pk-lab--order {
+    display: none;
+  }
+}
+
+/* ---------- Reduced motion: the settled state, no swing ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pk-slide[data-active] .pk-instr,
+  .pk-slide[data-active] .pk-w--brass,
+  .pk-slide[data-active] .pk-w--pending,
+  .pk-slide[data-active] .pk-lab--filled,
+  .pk-slide[data-active] .pk-lab--resting {
+    animation: none;
+  }
+}
+
+/* ---------- Portrait screens: the stage becomes the viewport and each slide stacks ---------- */
+
+@media screen and (max-aspect-ratio: 1/1) {
+  .pk-stage {
+    --u: calc(100cqw / 760);
+    width: 100vw;
+    height: 100dvh;
+  }
+  .pk-slide {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .pk-brand,
+  .pk-count {
+    top: calc(40 * var(--u));
+  }
+  .pk-brand {
+    left: calc(40 * var(--u));
+    font-size: calc(30 * var(--u));
+  }
+  .pk-brand-mark {
+    width: calc(38 * var(--u));
+    height: calc(30 * var(--u));
+  }
+  .pk-count {
+    right: calc(40 * var(--u));
+    font-size: calc(28 * var(--u));
+  }
+  .pk-body,
+  .pk-body--title,
+  .pk-body--mech,
+  .pk-body--proof {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-direction: column;
+    gap: calc(40 * var(--u));
+    min-height: 100%;
+    padding: calc(130 * var(--u)) calc(40 * var(--u)) calc(150 * var(--u));
+  }
+  .pk-h {
+    font-size: calc(62 * var(--u));
+  }
+  .pk-h--xl {
+    font-size: calc(108 * var(--u));
+  }
+  .pk-body--curation .pk-h {
+    font-size: calc(58 * var(--u));
+  }
+  .pk-copy,
+  .pk-mech-copy .pk-copy,
+  .pk-list {
+    font-size: calc(34 * var(--u));
+  }
+  .pk-note {
+    font-size: calc(26 * var(--u));
+  }
+
+  .pk-body--title {
+    justify-content: center;
+    padding-top: calc(80 * var(--u));
+  }
+  .pk-title-name {
+    order: -1;
+  }
+  .pk-fig--hero,
+  .pk-fig--mech {
+    width: 100%;
+  }
+  .pk-name {
+    font-size: calc(76 * var(--u));
+  }
+  .pk-name-mark {
+    width: calc(70 * var(--u));
+    height: calc(54 * var(--u));
+  }
+  .pk-occasion {
+    font-size: calc(28 * var(--u));
+  }
+  .pk-title-line {
+    font-size: calc(38 * var(--u));
+  }
+
+  .pk-loss {
+    display: flex;
+    flex-direction: column;
+    gap: calc(20 * var(--u));
+  }
+  .pk-body--insight .pk-fig--chain {
+    order: 3;
+  }
+
+  .pk-mech-copy {
+    order: 3;
+  }
+  .pk-panlabel {
+    font-size: 0;
+  }
+  .pk-panlabel > span {
+    font-size: max(12px, calc(26 * var(--f)));
+  }
+
+  .pk-ledger-row {
+    grid-template-columns: 1fr;
+    row-gap: calc(4 * var(--u));
+    padding: calc(18 * var(--u)) 0;
+  }
+  .pk-ledger-fig {
+    font-size: calc(52 * var(--u));
+  }
+  .pk-ledger-text {
+    font-size: calc(32 * var(--u));
+  }
+
+  .pk-route {
+    grid-template-columns: 1fr;
+    row-gap: calc(40 * var(--u));
+  }
+  .pk-stop {
+    padding: 0 0 0 calc(56 * var(--u));
+  }
+  .pk-stop::before {
+    top: calc(10 * var(--u));
+    width: calc(26 * var(--u));
+    height: calc(26 * var(--u));
+  }
+  .pk-stop:not(:last-child)::after {
+    top: calc(46 * var(--u));
+    bottom: calc(-36 * var(--u));
+    left: calc(12 * var(--u));
+    right: auto;
+    border-top: 0;
+    border-left: calc(3 * var(--u)) dashed var(--cb-ink);
+  }
+  .pk-stop-name {
+    font-size: calc(50 * var(--u));
+  }
+  .pk-stop-note {
+    font-size: calc(32 * var(--u));
+  }
+  .pk-links {
+    align-self: flex-start;
+    flex-direction: column;
+    align-items: flex-start;
+    font-size: calc(34 * var(--u));
+  }
+
+  .pk-controls {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    justify-content: center;
+    padding: 6px 0 max(8px, env(safe-area-inset-bottom));
+    background: var(--cb-paper);
+  }
+}
+
+/* ---------- Print and PDF: one slide per 16:9 page, settled state ---------- */
+
+@media print {
+  @page {
+    size: 1600px 900px;
+    margin: 0;
+  }
+  html,
+  body {
+    background: var(--cb-paper);
+  }
+  .pk-deck {
+    position: static;
+    display: block;
+    overflow: visible;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .pk-stage {
+    width: 1600px;
+    height: auto;
+    container: pk-stage / inline-size;
+  }
+  .pk-slide {
+    position: relative;
+    inset: auto;
+    height: 900px;
+    overflow: hidden;
+    visibility: visible;
+    opacity: 1;
+    transition: none;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .pk-slide:last-child {
+    break-after: auto;
+  }
+  .pk-slide .pk-instr,
+  .pk-slide .pk-w,
+  .pk-slide .pk-lab {
+    animation: none !important;
+  }
+  .pk-controls {
+    display: none;
+  }
+}
