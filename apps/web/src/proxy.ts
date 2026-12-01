@@ -6,14 +6,15 @@ import { NextResponse, type NextRequest } from "next/server";
  *   counterbook.xyz/            -> 308 https://app.counterbook.xyz/
  *   counterbook.xyz/docs/**     -> docs (served here)
  *   counterbook.xyz/about       -> landing (served here); /landing -> /about
+ *   counterbook.xyz/pitch       -> slide deck (served here)
  *   counterbook.xyz/<other>     -> 308 https://app.counterbook.xyz/<other>
- *   app.counterbook.xyz/docs|about|landing -> 308 https://counterbook.xyz/<path>
+ *   app.counterbook.xyz/docs|about|landing|pitch -> 308 https://counterbook.xyz/<path>
  *   any other host (localhost, *.vercel.app) -> served directly, /landing -> /about
  */
 const ROOT_HOST = process.env.NEXT_PUBLIC_ROOT_HOST ?? "counterbook.xyz";
 const APP_HOST = process.env.NEXT_PUBLIC_APP_HOST ?? "app.counterbook.xyz";
 
-const SITE_PREFIXES = ["/docs", "/about", "/landing"];
+const SITE_PREFIXES = ["/docs", "/about", "/landing", "/pitch"];
 
 function isSitePath(pathname: string): boolean {
   return SITE_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
