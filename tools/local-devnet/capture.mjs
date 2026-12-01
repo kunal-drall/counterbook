@@ -23,6 +23,7 @@ const curator = accounts[ROLE.curator];
 const keeper = accounts[ROLE.trader];
 const shots = [];
 const log = (m) => console.log(`[capture] ${m}`);
+let currentPage = null; // for the failure screenshot
 
 async function send(from, req) {
   const gas = ((await publicClient.estimateContractGas({ account: from, ...req })) * 13n) / 10n;
@@ -159,6 +160,7 @@ async function desktop(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, colorScheme: 'dark' });
   await ctx.addInitScript(walletScript, { address: ui, rpcUrl: RPC_URL });
   const page = await ctx.newPage();
+  currentPage = page;
   page.on('pageerror', (e) => log(`page error: ${e.message}`));
   await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
   await waitForData(page);
@@ -202,16 +204,21 @@ async function desktop(browser) {
   }
   const ticket = region(page, 'Your position');
   await ticket.getByText(/Wallet on this network/).waitFor({ timeout: 20_000 });
-  await ticket.getByLabel('HYPE (native)').fill('2');
-  await page.waitForTimeout(3_000); // quoteDeposit pairs the USDC side
+  // Type the USDC side: quoteDeposit pairs HYPE (native, no approval) with it, so the USDC amount to approve
+  // stays fixed. Typed on the HYPE side, the paired USDC follows the live book every block and can outgrow an
+  // exact approval a few seconds later (the form then asks to approve again).
+  await ticket.getByLabel('USDC', { exact: true }).fill('150');
+  await page.waitForTimeout(3_000); // quoteDeposit pairs the HYPE side
   await shot(page, '1440-ticket-deposit-form', ticket);
   const approve = ticket.getByRole('button', { name: /^Approve/ });
-  if (await approve.isVisible().catch(() => false)) {
+  const depositBtn = ticket.getByRole('button', { name: /^Deposit$/ });
+  for (let i = 0; i < 3 && (await approve.isVisible().catch(() => false)); i++) {
     await approve.click();
     await ticket.getByText('Approved USDC.').waitFor({ timeout: 30_000 });
-    await page.waitForTimeout(5_000);
+    await depositBtn.waitFor({ timeout: 15_000 }).catch(() => {}); // the allowance refetch swaps the button
+    await page.waitForTimeout(1_500);
   }
-  await ticket.getByRole('button', { name: /^Deposit$/ }).click();
+  await depositBtn.click();
   await ticket.getByText('Deposited.').waitFor({ timeout: 30_000 });
   await page.waitForTimeout(2_000);
   await shot(page, '1440-ticket-deposited', ticket);
@@ -266,6 +273,7 @@ async function mobile(browser) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'dark' });
   await ctx.addInitScript(walletScript, { address: ui, rpcUrl: RPC_URL });
   const page = await ctx.newPage();
+  currentPage = page;
   await page.goto(APP_URL, { waitUntil: 'domcontentloaded' });
   await waitForData(page);
   await page.waitForTimeout(6_000);
@@ -293,6 +301,16 @@ try {
   await prepare();
   await desktop(browser);
   await mobile(browser);
+} catch (e) {
+  // Keep what the page showed when a step timed out: a screenshot and the position ticket's text.
+  if (currentPage && !currentPage.isClosed()) {
+    const file = join(OUT, 'FAILED.png');
+    await currentPage.screenshot({ path: file, fullPage: false }).catch(() => {});
+    const text = await region(currentPage, 'Your position').innerText({ timeout: 2_000 }).catch(() => null);
+    log(`failed; the page at that moment: ${file}`);
+    if (text) log(`"Your position" said:\n${text}`);
+  }
+  throw e;
 } finally {
   await browser.close();
 }

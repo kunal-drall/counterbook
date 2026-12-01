@@ -38,8 +38,31 @@ Foundry (forge and anvil 1.x), and free ports 8545, 8547 and 3105. Network acces
 6. Runs the scenario (below), then keeps everything running: open http://localhost:3105.
 
 Ctrl-C stops every process it started. Flags: `--no-app`, `--no-scenario`, `--exit` (stop after the
-scenario), `--capture` (Playwright screenshots after the scenario). With the devnet up:
-`pnpm devnet:scenario` runs the walkthrough again, `pnpm devnet:capture` takes the screenshots.
+scenario), `--capture` (Playwright screenshots after the scenario), `--step` (run the scenario one beat
+at a time, see below), `--fresh` (see below). With the devnet up: `pnpm devnet:scenario` runs the
+walkthrough again, `pnpm devnet:capture` takes the screenshots.
+
+### Recording: `--fresh` and `--step`
+
+`docs/DEMO_RECORDING.md` is the full recording guide. In short:
+
+- `pnpm devnet --fresh` makes every take start from the same point. It stops whatever a previous devnet
+  left behind (another `devnet.mjs`, stray scenario, capture or simulator scripts, and anvil, node or
+  `next dev` listening on 8545 / 8547 / 3105; it names each process it stops and refuses to touch anything
+  else), checks the ports again, starts everything, activates the CoreAgent and seeds the vault
+  (`scenario.mjs --seed-only`), then prints **Ready to record** with the URL and keeps running. No demo
+  swaps have run and no order is live.
+- `pnpm devnet:scenario --step` (in a second terminal) runs the walkthrough one beat at a time: before
+  each beat it prints one plain line about what is about to happen on screen and waits for Enter. It skips
+  the seed when the vault is already seeded. Ctrl-D runs the rest without pausing, so
+  `yes '' | pnpm devnet:scenario --step` runs straight through.
+- `pnpm devnet --fresh --step` does both in one terminal. `pnpm devnet --step` runs the normal start with
+  the scenario in step mode.
+
+Without these flags nothing changes. Without `--fresh`, a busy port stops the start with the process
+that holds it and a pointer to `--fresh`. The check also catches a stale `next dev` on the IPv6 wildcard,
+which a plain bind test on 127.0.0.1 misses on macOS. Missed, it would keep serving the previous chain's
+deployment at http://localhost:3105.
 
 A start takes two to four minutes: `forge build src` (a minute or two on a fresh clone, cached
 afterwards), ~40 s for the deploy script to compile the contracts again with `via_ir` (forge doesn't
@@ -188,7 +211,10 @@ walkthrough. Every step is a transaction; it prints the hash and the decoded sta
    the rebalance stays a maker order), early activation reverts, countdown, `activateParams`. The
    vault is now about 15% long HYPE: sells pay the skew term, buys get a discount.
 5. `poke()`: the hook places an ALO two ticks behind the touch through CoreWriter; HyperCore rests it
-   two blocks later; it fills when the mirrored book crosses it, or the hook cancels it on TTL. The
+   two blocks later; it fills when the mirrored book crosses it, or the hook cancels it on TTL. If the
+   book moved through the price before HyperCore ran the order, the ALO is rejected silently; the scenario
+   then waits out the cooldown and pokes again (the hook sees `hold == 0`, clears the record and posts a
+   fresh order), up to five times. The
    hook never hears back from HyperCore: the next poke infers the outcome from balances (hold released)
    and clears its record.
 6. Redemption: pool leg and idle paid at once, the book-leg share as an async claim; `sweep()` brings
@@ -211,14 +237,16 @@ Output: `tools/local-devnet/.state/screenshots/`.
 | `contracts/Devnet.s.sol`, `contracts/DevnetCoreWriter.sol` | deploy script and the CoreWriter stand-in (compiled with `contracts/` as the project root) |
 | `hypercore.mjs` | price mirror, HyperCore simulator, info API |
 | `scenario.mjs` | the walkthrough |
-| `capture.mjs` | Playwright screenshots |
+| `capture.mjs` | Playwright screenshots (on failure: `FAILED.png` and the position ticket's text) |
+| `lib/procs.mjs` | port checks and the `--fresh` cleanup of leftover devnet processes |
 | `lib/register.mjs` | Node module hooks that load `@counterbook/sdk` from its TypeScript source |
 | `lib/common.mjs`, `lib/chain.mjs`, `lib/mirror.mjs` | shared constants, viem clients, the mirror |
 | `.state/` (gitignored) | compiler output, broadcast files, logs (`anvil.log`, `hypercore.log`, `app.log`, ...), simulator state, screenshots |
 
 ## Troubleshooting
 
-- **Port in use**: a previous devnet is still running, or something else holds 8545 / 8547 / 3105.
+- **Port in use**: a previous devnet is still running, or something else holds 8545 / 8547 / 3105. The
+  message names the process; `pnpm devnet --fresh` stops leftover devnet processes and starts clean.
 - **`cannot read the mainnet HyperCore market`**: the mirror needs `rpc.hyperliquid.xyz` or
   `api.hyperliquid.xyz`. Set `MAINNET_RPC_URL` to another HyperEVM mainnet RPC if you have one.
 - **The order neither fills nor stays**: fills need the mainnet book to move through the order's price

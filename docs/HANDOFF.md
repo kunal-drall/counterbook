@@ -2,7 +2,7 @@
 
 What this project is, how it got here, what state it is in, and exactly what is left. Written so another engineer, agent or coding tool can take over at any point.
 
-Last updated 2026-11-29, at commit `ad1140b`, plus this file.
+Last updated 2026-12-01.
 
 ## 1. In one paragraph
 
@@ -210,7 +210,8 @@ The user was given answers for the UHI "Project Details Update" (rename to Count
 **1. Demo video (owner: the user; must be the user's own voice, at most 5 minutes)**
 
 - The UHI rules mark down AI voices and bar them from demo day. Never generate or synthesize the narration.
-- Recording surface: `pnpm devnet` locally. Start it, wait for "scenario complete", then record while re-running `pnpm devnet:scenario` in a second terminal.
+- Full guide: [docs/DEMO_RECORDING.md](DEMO_RECORDING.md).
+- Recording surface: `pnpm devnet --fresh`, which resets to a seeded vault and prints "Ready to record". Then run `pnpm devnet:scenario --step` on camera; it pauses before each of 12 beats.
 - Suggested shot list (about 4:30):
   1. **0:00–0:40** Problem. The landing page at counterbook.xyz/about: LPs lose to stale prices, then end up skewed.
   2. **0:40–1:30** How it works. Docs "How it works" and "Fee model" pages; credit Aven for in-block pricing.
@@ -232,7 +233,7 @@ The user was given answers for the UHI "Project Details Update" (rename to Count
 - Partner integrations: none. The README already says "No partner integrations". Do not select any partner.
 - The description must say there is no on-chain deployment and point to `pnpm devnet`.
 
-**3. Push the CI workflow (owner: the user, then any agent)**
+**3. Push the CI workflow: DONE (2026-12-01, commit 934455c; first run green)**
 
 - `.github/workflows/ci.yml` exists locally but untracked. GitHub rejected it because the `gh` OAuth token lacks the `workflow` scope.
 - The user runs `gh auth refresh -h github.com -s workflow`. Then:
@@ -256,13 +257,13 @@ The user was given answers for the UHI "Project Details Update" (rename to Count
 
 ### P1: valuable if time allows before the deadline
 
-**5. Read-only fork test against real precompiles**
+**5. Read-only fork test against real precompiles: DONE (commit 3ec03ad, `test/fork/HyperCoreLive.t.sol`; opt in with `HYPERCORE_LIVE=true`)**
 
 - Use `vm.rpc("eth_call", ...)` against `https://rpc.hyperliquid.xyz/evm` to read `0x080e`, `0x0807` and `0x0808`.
 - Assert that `HyperCoreReader` decodes the same values the SDK's `readMarketSnapshot` returns.
 - This closes the auditor's "no fork test against real precompiles" gap. Mark it skipped without an RPC.
 
-**6. Docs consistency pass**
+**6. Docs consistency pass: DONE (commit 9d887f5)**
 
 Check the Integrate, Rebalancing and Contracts pages against the post-audit code:
 
@@ -273,7 +274,7 @@ Check the Integrate, Rebalancing and Contracts pages against the post-audit code
 - `SweepCooldown`;
 - the new `Bounds` caps.
 
-**7. Pitch deck for demo day (2026-12-11)**
+**7. Pitch deck for demo day (2026-12-11): a `/pitch` route is being built (counterbook.xyz/pitch; the proxy already serves it on the apex)**
 
 Optional. Use the BRAND notes in `docs/internal/` (local) for the positioning.
 

@@ -237,6 +237,9 @@ function Deposit({ vault }: { vault: VaultView | null }) {
   const derived1 = paired && lead === "base" ? (quoted ? fmtPlain(quoted[2], quote.evmDecimals, quote.evmDecimals) : "") : a1;
 
   const needsApproval = !!dep && (send1 ?? 0n) > 0n && (acct.allowance ?? 0n) < (send1 ?? 0n);
+  // The paired USDC follows the live book every block, so approve with the slippage tolerance as headroom;
+  // otherwise a tiny move right after the approval leaves the allowance short and the button flips back.
+  const approveAmount = send1 != null && send1 > 0n ? (send1 * BigInt(10_000 + slip) + 9_999n) / 10_000n : 0n;
 
   const approve = useWriteContract();
   const approveRcpt = useWaitForTransactionReceipt({ hash: approve.data, chainId: net.chainId });
@@ -344,9 +347,9 @@ function Deposit({ vault }: { vault: VaultView | null }) {
             variant="primary"
             className="w-full"
             disabled={!!busy || !!inputError}
-            onClick={() => approve.mutate({ address: quote.address, abi: erc20Abi, functionName: "approve", args: [dep.vault, send1 ?? 0n], chainId: net.chainId })}
+            onClick={() => approve.mutate({ address: quote.address, abi: erc20Abi, functionName: "approve", args: [dep.vault, approveAmount], chainId: net.chainId })}
           >
-            {approve.isPending ? "Confirm in your wallet…" : approve.data && approveRcpt.isLoading ? "Approving…" : `Approve ${fmtUnits(send1 ?? 0n, quote.evmDecimals, 2)} ${quote.symbol}`}
+            {approve.isPending ? "Confirm in your wallet…" : approve.data && approveRcpt.isLoading ? "Approving…" : `Approve ${fmtUnits(approveAmount, quote.evmDecimals, 2)} ${quote.symbol}`}
           </Button>
         ) : (
           <Button

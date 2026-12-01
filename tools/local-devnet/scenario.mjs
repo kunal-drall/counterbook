@@ -10,6 +10,15 @@
 //   5. poke(): the hook places an ALO behind the touch; HyperCore rests it, then fills it or the hook cancels on TTL
 //   6. redemption with an async claim on the book leg, sweep, claim
 //   7. crystallize the performance fee against HODL
+//
+// Flags:
+//   --step       for recording: before each beat, print one plain line about what is about to happen on
+//                screen and wait for Enter. Steps 1-2 (activation and seed) are skipped if the vault is
+//                already seeded (pnpm devnet --fresh seeds it). Ctrl-D (end of input) runs the rest
+//                without pausing, so `yes '' | pnpm devnet:scenario --step` runs straight through.
+//   --seed-only  steps 0-2 only, then exit (pnpm devnet --fresh uses it to prepare a take).
+// Without flags the walkthrough runs straight through, as before.
+import { createInterface } from 'node:readline';
 import {
   REGIME_NAMES,
   cloidToHex,
@@ -60,6 +69,47 @@ const stateView = net.v4.stateView;
 const txLog = [];
 
 const STEP_PAUSE_MS = Number(process.env.SCENARIO_PAUSE_MS ?? 0);
+const flags = new Set(process.argv.slice(2));
+const STEP = flags.has('--step') || process.env.SCENARIO_STEP === '1';
+const SEED_ONLY = flags.has('--seed-only');
+
+/** Line reader for --step: buffers lines that arrive early (piped input) and reports end of input. */
+const input = STEP
+  ? (() => {
+      const queue = [];
+      const waiting = [];
+      let ended = false;
+      const rl = createInterface({ input: process.stdin, terminal: false }); // terminal: false keeps Ctrl-C a plain SIGINT
+      rl.on('line', (l) => (waiting.length ? waiting.shift()(l) : queue.push(l)));
+      rl.on('close', () => {
+        ended = true;
+        while (waiting.length) waiting.shift()(null);
+      });
+      return {
+        next: () => (queue.length ? Promise.resolve(queue.shift()) : ended ? Promise.resolve(null) : new Promise((r) => waiting.push(r))),
+        close: () => rl.close(),
+        get ended() {
+          return ended && queue.length === 0;
+        },
+      };
+    })()
+  : null;
+
+let beatNo = 0;
+let beatTotal = 12;
+/** --step: announce the next beat in one plain line and wait for Enter. A no-op without --step. */
+async function beat(title, onScreen) {
+  if (!STEP) return;
+  beatNo++;
+  console.log(`\n>> Beat ${beatNo}/${beatTotal}: ${title}`);
+  console.log(`   On screen: ${onScreen}`);
+  if (input.ended) return;
+  process.stdout.write('   Press Enter to run it. ');
+  const line = await input.next();
+  if (!process.stdin.isTTY) process.stdout.write('\n'); // piped input is not echoed
+  if (line === null) console.log('   (end of input: running the rest without pausing)');
+}
+
 const h = (title) => console.log(`\n== ${title} ==`);
 const p = (s = '') => console.log(`   ${s}`);
 const f = (v, dec, dp = 4) => Number(formatUnits(v, dec)).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
@@ -360,6 +410,37 @@ async function main() {
   }
   await send('trader approves the router', who.trader, { address: ADDR.usdc, abi: mockUsdcAbi, functionName: 'approve', args: [router, maxUint256] }, { quiet: true });
 
+  // --step skips the seed when the vault already has depositors (pnpm devnet --fresh seeded it).
+  const seeded = (await publicClient.readContract({ address: dep.vault, abi: erc20Abi, functionName: 'totalSupply' })) > 0n;
+  const skipSeed = STEP && seeded;
+  if (STEP) {
+    beatTotal = skipSeed ? 12 : 13;
+    const cur0 = await publicClient.readContract({ ...vault, functionName: 'params' });
+    const lo0 = await publicClient.readContract({ ...hook, functionName: 'liveOrder' });
+    if (cur0.targetWeight !== 500_000 || lo0.cloid !== 0n) {
+      p('');
+      p('NOTE: this devnet already ran the walkthrough (target weight is not 50%, or an order is live), so this take');
+      p('will not match the shot list. For a clean take: stop the devnet, run pnpm devnet --fresh, then run this again.');
+    }
+    if (skipSeed) {
+      p('');
+      p('The vault is already seeded (pnpm devnet --fresh did it):');
+      printState(await snapshot(), { pps: true });
+    }
+  }
+  if (!skipSeed) await beat('Seed the vault', 'Inventory fills: about 6,000 USDC of value deposited in two deposits, 20% swept to the HyperCore book leg, the rest put in the v4 pool.');
+  if (!skipSeed) await seed();
+  if (SEED_ONLY) {
+    const s = await snapshot();
+    printState(s, { pps: true });
+    p('');
+    p(`seeded: NAV ${usdc(s.nav.navQuote)}, CoreAgent active, no demo swaps yet, no live order.`);
+    return;
+  }
+  await walkthrough(bounds, skipSeed);
+}
+
+async function seed() {
   // ---------------------------------------------------------------- 1
   h('1. Activate the CoreAgent on HyperCore (runbook step 6)');
   const active0 = await publicClient.readContract({ address: dep.coreAgent, abi: coreAgentAbi, functionName: 'coreAccountActive' });
@@ -422,26 +503,34 @@ async function main() {
   await arb();
   await send('recenter (anyone): put EVM idle into the v4 position around the book mid', who.trader, { ...vault, functionName: 'recenter' });
   printState(await snapshot(), { pps: true });
+}
 
+async function walkthrough(bounds, skippedSeed) {
+  let s;
   await sleep(STEP_PAUSE_MS);
 
   // ---------------------------------------------------------------- 3
+  await beat('Swap: the trader sells 4 HYPE into the pool', 'Pool swap fee pane: the pool drops below the book, so the buy side now pays the gap term; footer says "matches the hook".');
   h('3. Swaps through the v4 pool (PoolSwapTest router): the fee follows gap, spread and skew');
   p('Each swap is priced in beforeSwap from the HyperCore book read in the same block. Swaps carry 600k gas, below the');
   p('hook\'s 650k floor for running the rebalancing loop inside a swap, so dispatch is left to poke() below.');
+  if (skippedSeed) await arb('arbitrage: the book moved since seeding, realign the pool first');
   await swap('trader sells 4 HYPE to the pool', true, parseUnits('4', 18));
   s = await snapshot();
   printState(s);
   p('-> the pool now trades below the book: a buy (the arbitrage direction) pays the gap term, a sell does not.');
+  await beat('Swap: the trader buys HYPE with 600 USDC', 'Pool swap fee pane: the pool moves above the book, so now the sell side is toxic and pays the gap.');
   await swap('trader buys HYPE with 600 USDC', false, parseUnits('600', 6));
   s = await snapshot();
   printState(s);
   p('-> now the pool is above the book: selling into it is the toxic side and pays the gap.');
+  await beat('Arbitrage back to the book', 'Book vs pool chart: the pool line rejoins the book mid; the arbitrageur paid the gap fee to the LPs.');
   await arb('arbitrage back to the book (pays the gap fee to LPs)');
   printState(await snapshot());
   await sleep(STEP_PAUSE_MS);
 
   // ---------------------------------------------------------------- 4
+  await beat('Curator proposes target weight 50% -> 35%', `Details > Curator: "Parameter change pending" counts down ${bounds.paramDelayBlocks} blocks; activating early reverts.`);
   h('4. Curator strategy migration: target HYPE weight 50% -> 35% (and hard band 15% -> 20%, so the rebalance stays passive)');
   const cur = await publicClient.readContract({ ...vault, functionName: 'params' });
   const next = { ...cur, targetWeight: 350_000, hardBand: 200_000 };
@@ -462,6 +551,8 @@ async function main() {
     if ((activatesAt - b) % 10 === 0 || activatesAt - b <= 3) p(`block ${b}: ${activatesAt - b} blocks to go`);
     await sleep(1_000);
   }
+  p(`block ${await blockNumber()}: the delay has passed`);
+  await beat('Activate the new target', 'Inventory pane: the vault is now about 15% long HYPE against 35%; fee pane: sells pay the skew term, buys get a discount.');
   await send('activateParams (anyone, after the delay)', who.trader, { ...vault, functionName: 'activateParams' });
   s = await snapshot();
   printState(s);
@@ -469,21 +560,41 @@ async function main() {
   await sleep(STEP_PAUSE_MS);
 
   // ---------------------------------------------------------------- 5
+  await beat('poke() places a maker order on HyperCore', 'Book @107 ladder: a brass "Vault" ask behind the touch (or "deeper than shown"); Details > Book leg orders: the same order, joined by cloid.');
   h('5. poke(): the hook rebalances with a maker (ALO) order on HyperCore through CoreWriter');
-  const { events: ke } = await send('poke (anyone)', who.trader, { ...hook, functionName: 'poke', gas: 1_500_000n });
-  const placed = ke.find((e) => e.ev.eventName === 'MakerOrderPlaced')?.ev.args;
+  let { events: ke } = await send('poke (anyone)', who.trader, { ...hook, functionName: 'poke', gas: 1_500_000n });
+  let placed = ke.find((e) => e.ev.eventName === 'MakerOrderPlaced')?.ev.args;
+  let cloid = null;
+  let placedBlock = 0;
+  let rested = null;
+  // HyperCore runs the order a couple of blocks after the EVM block. If the book moved through the price in
+  // between, a post-only order would cross, and HyperCore rejects it without telling anyone. The hook finds
+  // out the way it finds out about fills: after the cooldown, the next poke sees hold == 0, clears the record
+  // (reason 3) and posts a fresh order at the new touch.
+  for (let attempt = 1; placed; attempt++) {
+    cloid = cloidToHex(placed.cloid);
+    placedBlock = Number((await snapshot()).liveOrder.placedBlock);
+    if (attempt === 1) p(`HyperCore runs CoreWriter actions after the EVM block; the simulator applies them ${(await sim()).delayBlocks} blocks later.`);
+    rested = await waitUntil(async () => {
+      return (await sim()).orders.find((x) => x.cloid === cloid) ?? null;
+    }, 'HyperCore to process the order');
+    if (rested.status === 'open' || rested.status === 'filled') break;
+    p(`HyperCore rejected it silently (${rested.status}): the book moved through ${rested.limitPx} before HyperCore ran the action.`);
+    if (attempt >= 5) break;
+    p('the hook is not told; after the cooldown the next poke sees hold == 0, clears its record and posts a fresh order:');
+    const last = Number((await snapshot()).lastDispatchBlock);
+    while ((await blockNumber()) < last + Number(s.hookParams.cooldownBlocks)) await sleep(500);
+    ({ events: ke } = await send('poke (after the cooldown): replace the rejected order', who.trader, { ...hook, functionName: 'poke', gas: 1_500_000n }));
+    placed = ke.find((e) => e.ev.eventName === 'MakerOrderPlaced')?.ev.args;
+  }
   if (!placed) {
     p('no order placed (see the state below)');
     printState(await snapshot());
+    beatNo += 2; // no fill to wait for
   } else {
-    const cloid = cloidToHex(placed.cloid);
-    const placedBlock = Number((await snapshot()).liveOrder.placedBlock);
-    p(`HyperCore runs CoreWriter actions after the EVM block; the simulator applies them ${(await sim()).delayBlocks} blocks later.`);
-    const rested = await waitUntil(async () => {
-      return (await sim()).orders.find((x) => x.cloid === cloid) ?? null;
-    }, 'HyperCore to process the order');
     if (rested.status !== 'open' && rested.status !== 'filled') {
-      p(`HyperCore rejected it: ${rested.status}`);
+      p(`HyperCore rejected every attempt: ${rested.status}`);
+      beatNo += 2;
     } else {
       const ob = await info({ type: 'frontendOpenOrders', user: dep.coreAgent });
       const row = ob.find((o) => o.cloid === cloid);
@@ -491,6 +602,10 @@ async function main() {
       printState(await snapshot(), { noFees: true });
       const ttl = Number(s.hookParams.ttlBlocks);
       const cooldown = Number(s.hookParams.cooldownBlocks);
+      await beat(
+        `Wait for the fill (or the ${ttl}-block TTL cancel)`,
+        'Book leg orders: the order fills when the mirrored mainnet book trades through its price; if it does not, a poke cancels it.',
+      );
       p(`it rests until the mirrored mainnet book crosses ${rested.limitPx} (fill), or until it is ${ttl} blocks old and a poke cancels it (TTL)`);
       let filled = null;
       let lastNote = 0;
@@ -514,6 +629,7 @@ async function main() {
         printState(await snapshot(), { noFees: true });
         const last = Number((await snapshot()).lastDispatchBlock);
         while ((await blockNumber()) < last + cooldown) await sleep(500);
+        await beat('Next poke: inventory back toward target', 'Inventory pane: skew is closer to 35%; Activity: the hook infers the fill from balances and may post the next order.');
         p('the hook never hears about fills; on the next poke it sees hold == 0 and clears its record (reason 3):');
         await send('poke (after the cooldown)', who.trader, { ...hook, functionName: 'poke', gas: 1_500_000n });
       } else {
@@ -524,6 +640,7 @@ async function main() {
         p('so a cancel that did not land would be sent again:');
         const last = Number((await snapshot()).lastDispatchBlock);
         while ((await blockNumber()) < last + cooldown) await sleep(500);
+        await beat('Next poke: clear the cancelled order and post a fresh one', 'Book leg orders: the cancelled order is gone and a new vault order is placed at the current touch.');
         await send('poke (after the cooldown)', who.trader, { ...hook, functionName: 'poke', gas: 1_500_000n });
       }
       const fills = await info({ type: 'userFills', user: dep.coreAgent });
@@ -535,6 +652,7 @@ async function main() {
   await sleep(STEP_PAUSE_MS);
 
   // ---------------------------------------------------------------- 6
+  await beat('Alice redeems 40% of her shares', 'Activity: Redeemed; the pool leg and idle are paid now, the book-leg share becomes a claim waiting on HyperCore.');
   h('6. Redemption: the pool leg and idle are paid at once; the book-leg share becomes an async claim');
   await arb();
   const aliceShares = await publicClient.readContract({ address: dep.vault, abi: erc20Abi, functionName: 'balanceOf', args: [who.alice] });
@@ -554,6 +672,7 @@ async function main() {
   let claim = await publicClient.readContract({ ...vault, functionName: 'claimOf', args: [who.alice] });
   p(`claimOf(alice) = ${hype(claim[0])} + ${usdc(claim[1])}, ready=${claim[2]}`);
   printState(await snapshot(), { noFees: true });
+  await beat('Sweep the claim back from HyperCore', 'Activity: Swept HyperCore -> HyperEVM (CoreWriter action 13); the claim turns ready a couple of blocks later.');
   if (!claim[2]) {
     while ((await publicClient.readContract({ ...vault, functionName: 'inTransit' }))) await sleep(500);
     await sweepWhenAllowed('sweep (anyone): bring the claimed book-leg funds back from HyperCore (CoreWriter action 13)');
@@ -563,6 +682,7 @@ async function main() {
     }, 'the HyperCore -> HyperEVM credits');
     p(`HyperCore sent the funds to the CoreAgent's EVM address; claimOf(alice) ready=${claim[2]}`);
   }
+  await beat('Alice claims', 'Activity: Claimed; the claims line disappears from Inventory.');
   const usdcBefore = await publicClient.readContract({ address: ADDR.usdc, abi: mockUsdcAbi, functionName: 'balanceOf', args: [who.alice] });
   await send('alice claims', who.alice, { ...vault, functionName: 'claim', args: [who.alice] });
   const usdcAfter = await publicClient.readContract({ address: ADDR.usdc, abi: mockUsdcAbi, functionName: 'balanceOf', args: [who.alice] });
@@ -572,6 +692,7 @@ async function main() {
   await sleep(STEP_PAUSE_MS);
 
   // ---------------------------------------------------------------- 7
+  await beat('Crystallize the performance fee', 'Activity: Crystallized; a fee is minted only if price per share beat the HODL benchmark (high-water mark).');
   h('7. Crystallize: the performance fee is paid only on outperformance against HODL (high-water mark)');
   const [, lastRecenter] = await publicClient.readContract({ ...vault, functionName: 'lastActionBlocks' });
   const [crystallizedAt] = await publicClient.readContract({ ...vault, functionName: 'lastActionBlocks' });
@@ -587,9 +708,15 @@ async function main() {
   for (const [label, hash, block] of txLog) p(`${String(block).padStart(5)}  ${hash}  ${label}`);
   const st = await sim();
   p(`HyperCore simulator: ${JSON.stringify(st.stats)}`);
+  if (STEP) {
+    console.log('\n>> Walkthrough complete. For another take: stop the devnet (Ctrl-C) and run pnpm devnet --fresh.');
+  }
 }
 
-main().catch((e) => {
-  console.error(`\nscenario failed: ${e instanceof Error ? e.message : e}`);
-  process.exit(1);
-});
+main().then(
+  () => input?.close(), // the line reader would otherwise keep the process alive
+  (e) => {
+    console.error(`\nscenario failed: ${e instanceof Error ? e.message : e}`);
+    process.exit(1);
+  },
+);

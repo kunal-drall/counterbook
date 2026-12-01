@@ -11,10 +11,12 @@
 //   6. scenario.mjs: the end-to-end walkthrough (deposit ... crystallize)
 //
 // Flags: --no-app, --no-scenario, --exit (stop after the scenario), --capture (Playwright screenshots
-// after the scenario). Ctrl-C stops every process this started.
+// after the scenario), --step (run the scenario one beat at a time, waiting for Enter), --fresh (for
+// recording takes: stop whatever a previous devnet left on the ports, start clean, seed the vault, and
+// stop at "Ready to record" with no demo swaps run; add --step to run the walkthrough right after).
+// Ctrl-C stops every process this started.
 import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:net';
 import { join } from 'node:path';
 import {
   ADDR,
@@ -43,8 +45,11 @@ import {
 } from './lib/common.mjs';
 import { multicall3CreationCode } from './lib/chain.mjs';
 import { readMainnetMarket, writeMarket } from './lib/mirror.mjs';
+import { describeHolders, portBusy, stopStaleDevnet } from './lib/procs.mjs';
 
 const args = new Set(process.argv.slice(2));
+const FRESH = args.has('--fresh');
+const STEP = args.has('--step');
 const log = makeLogger('devnet', 'devnet.log');
 const NODE_FLAGS = ['--experimental-transform-types', '--no-warnings', '--import', join(DEVNET_DIR, 'lib', 'register.mjs')];
 const children = [];
@@ -71,21 +76,15 @@ function have(cmd, argv = ['--version']) {
   return r.status === 0 ? (r.stdout || '').split('\n')[0] : null;
 }
 
-function portFree(port) {
-  return new Promise((resolve) => {
-    const s = createServer();
-    s.once('error', () => resolve(false));
-    s.once('listening', () => s.close(() => resolve(true)));
-    s.listen(port, '127.0.0.1');
-  });
-}
-
 async function preflight() {
   const major = Number(process.versions.node.split('.')[0]);
   if (major < 22) die(`Node ${process.versions.node}: Node 22 is required (type stripping and module.registerHooks).`);
   const forge = have('forge');
   const anvil = have('anvil');
-  if (!forge || !anvil) die('Foundry (forge, anvil) is required: https://getfoundry.sh');
+  if (!forge || !anvil) {
+    die(`${!forge && !anvil ? 'forge and anvil are' : !forge ? 'forge is' : 'anvil is'} not on PATH. Install Foundry (https://getfoundry.sh: curl -L https://foundry.paradigm.xyz | bash, then foundryup) and open a new terminal; ~/.foundry/bin must be on PATH.`);
+    return;
+  }
   log.info(`${forge.split(' (')[0]}, ${anvil.split(' (')[0]}, node ${process.versions.node}`);
   for (const f of [
     'contracts/lib/forge-std/src/Script.sol',
@@ -103,8 +102,20 @@ async function preflight() {
     [INFO_PORT, 'HyperCore simulator'],
     ...(args.has('--no-app') ? [] : [[APP_PORT, 'web app']]),
   ];
+  if (FRESH) {
+    const { stopped, blocked } = await stopStaleDevnet(ports, (m) => log.info(`--fresh: ${m}`));
+    if (blocked.length) {
+      die(`--fresh cannot free the devnet ports:\n  ${blocked.join('\n  ')}\nStop that process yourself, or move the devnet with DEVNET_ANVIL_PORT / DEVNET_INFO_PORT / DEVNET_APP_PORT.`);
+      return;
+    }
+    log.info(stopped.length ? `--fresh: stopped ${stopped.length} leftover process(es); ports ${ports.map((p) => p[0]).join(', ')} are free` : `--fresh: nothing left over; ports ${ports.map((p) => p[0]).join(', ')} are free`);
+  }
+  const busy = [];
   for (const [port, what] of ports) {
-    if (!(await portFree(port))) die(`port ${port} (${what}) is in use. Stop whatever runs there (a previous devnet?) and retry.`);
+    if (await portBusy(port)) busy.push(`port ${port} (${what}) is in use by ${describeHolders(port)}`);
+  }
+  if (busy.length) {
+    die(`${busy.join('\n  ')}\nA previous devnet is probably still running. Run pnpm devnet --fresh to stop it and start clean, or stop it yourself and retry.`);
   }
 }
 
@@ -376,6 +387,19 @@ function runNodeScript(name, file, extra = []) {
   });
 }
 
+function readyToRecord() {
+  const line = '='.repeat(78);
+  console.log(`\n${line}`);
+  console.log('  Ready to record.');
+  console.log(`  app        ${APP_URL}   (reload the browser tab now; the chart starts when the page loads)`);
+  console.log('  state      CoreAgent active, vault seeded (NAV about 6,000 USDC), no demo swaps, no live order');
+  console.log(STEP ? '  next       the walkthrough starts below; press Enter at each beat' : '  next       in a second terminal: pnpm devnet:scenario --step');
+  console.log('  next take  Ctrl-C here, then pnpm devnet --fresh again');
+  console.log(`  logs       tools/local-devnet/.state/*.log`);
+  console.log(`${line}\n`);
+  log.file(`ready to record: ${APP_URL}`);
+}
+
 // ------------------------------------------------------------------ main
 
 async function main() {
@@ -384,8 +408,10 @@ async function main() {
   writeFileSync(join(STATE_DIR, 'hypercore.log'), '');
   rmSync(join(STATE_DIR, 'hypercore-state.json'), { force: true });
   await preflight();
+  if (stopping) return; // preflight failed and said why
   committedAtStart = committedStatus();
   const market = await readMainnetMarket().catch((e) => die(`cannot read the mainnet HyperCore market: ${e.message}`));
+  if (stopping) return;
   log.info(`mainnet HYPE/USDC bbo ${market.bid} / ${market.ask}, oracle ${market.oraclePx} (source: ${market.source})`);
   build();
   await startAnvil();
@@ -397,8 +423,14 @@ async function main() {
   await startHyperCore();
   if (!args.has('--no-app')) await startApp(record);
 
-  if (!args.has('--no-scenario')) {
-    const code = await runNodeScript('scenario', 'scenario.mjs');
+  if (FRESH) {
+    // A take starts from here: CoreAgent active, vault seeded and recentered, no demo swaps, no order.
+    const code = await runNodeScript('seed', 'scenario.mjs', ['--seed-only']);
+    if (code !== 0) die(`seeding the vault failed (exit ${code}); see the output above and tools/local-devnet/.state/*.log`);
+    readyToRecord();
+  }
+  if (!args.has('--no-scenario') && (!FRESH || STEP)) {
+    const code = await runNodeScript('scenario', 'scenario.mjs', STEP ? ['--step'] : []);
     if (code !== 0) log.warn(`scenario exited with ${code}`);
   }
   if (args.has('--capture') && !args.has('--no-app')) {
@@ -411,6 +443,7 @@ async function main() {
     stopAll(0);
     return;
   }
+  if (FRESH && !STEP) return; // readyToRecord() said everything
   log.info('');
   log.info('Local devnet is running. Nothing here touches a public network except the read-only price mirror.');
   log.info(`  chain     ${RPC_URL} (anvil, chain id ${CHAIN_ID}, 1 s blocks)`);
