@@ -211,6 +211,9 @@ The user was given answers for the UHI "Project Details Update" (rename to Count
 
 - The UHI rules mark down AI voices and bar them from demo day. Never generate or synthesize the narration.
 - Full guide: [docs/DEMO_RECORDING.md](DEMO_RECORDING.md).
+- **Prepared:** the visuals are captured as 12 silent segments in `tools/video/out/segments/`, with a 4:06.7 silent preview at `tools/video/out/preview-silent.mp4`. Re-capture with `pnpm devnet --fresh` then `node tools/video/capture.mjs`.
+- **Narration:** [docs/VIDEO_SCRIPT.md](VIDEO_SCRIPT.md). The user records `tools/video/voice/S01.m4a` … `S12.m4a` in their own voice.
+- **Assembly:** `node tools/video/assemble.mjs` produces `tools/video/out/counterbook-demo.mp4` and fails if it runs over 5:00.
 - Recording surface: `pnpm devnet --fresh`, which resets to a seeded vault and prints "Ready to record". Then run `pnpm devnet:scenario --step` on camera; it pauses before each of 12 beats.
 - Suggested shot list (about 4:30):
   1. **0:00–0:40** Problem. The landing page at counterbook.xyz/about: LPs lose to stale prices, then end up skewed.
