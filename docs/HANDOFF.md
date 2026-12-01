@@ -274,7 +274,7 @@ Check the Integrate, Rebalancing and Contracts pages against the post-audit code
 - `SweepCooldown`;
 - the new `Bounds` caps.
 
-**7. Pitch deck for demo day (2026-12-11): a `/pitch` route is being built (counterbook.xyz/pitch; the proxy already serves it on the apex)**
+**7. Pitch deck: DONE (commit 8db07b2). Live at counterbook.xyz/pitch; PDF export at docs/pitch/counterbook-pitch.pdf**
 
 Optional. Use the BRAND notes in `docs/internal/` (local) for the positioning.
 
