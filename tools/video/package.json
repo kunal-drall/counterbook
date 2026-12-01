@@ -1,0 +1,10 @@
+{
+  "name": "counterbook-video",
+  "private": true,
+  "type": "module",
+  "description": "Captures the demo video's visual segments and assembles them with the narrator's own recorded voice. Kept outside the pnpm workspace.",
+  "dependencies": {
+    "ffmpeg-static": "5.2.0",
+    "ffprobe-static": "3.1.0"
+  }
+}

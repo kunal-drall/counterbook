@@ -56,11 +56,11 @@ Replace `[your name]` in S01.
 
 > Now the curator changes strategy: the target moves from fifty to thirty-five percent HYPE. The change waits out its delay on-chain, sped up here, then activates. The vault is now long HYPE against its new target, and the fee already leans: selling more HYPE into the pool costs extra.
 
-## S09: The maker order (about 32 s). On screen: the book ladder, the orders pane joined by cloid, the fill and the inventory.
+## S09: Rebalancing on HyperCore (about 22 s). On screen: the order in the book ladder and the orders pane (joined by cloid), the fill, then the resting maker order.
 
-> Anyone can call poke. The hook sends a post-only sell order through CoreWriter, just behind the best ask. Here it is resting on the book, matched to its on-chain event by its client order ID. Orders reach HyperCore a few seconds after the block, and the contract never gets a reply, so the vault reads fills from its balances. The simulator reproduces exactly that. It filled as a maker, and the inventory moved back toward the new target, without touching an AMM.
+> Anyone can call poke. The vault is now past its hard band, so the hook's first order is immediate-or-cancel. It sells at once on HyperCore, matched to its on-chain event by its client order ID. The contract never gets a reply, so the next poke reads the fill from its balances, then posts a post-only maker order behind the best ask. That one rests on the book.
 
-If the capture shows a rejected order followed by a retry, say instead: "The first order was rejected because the book moved during the delay, which happens on HyperCore too, so the hook tried again after its cooldown."
+What the capture shows: past the hard band the hook takes liquidity (IOC); inside the band it only posts maker (ALO) orders. Both are the designed behaviour. If you re-capture and the first order is a maker order that rests and fills, say that instead.
 
 ## S10: Redemption and claim (about 20 s). On screen: the redeem and claim panes, then activity.
 

@@ -625,7 +625,7 @@ async function walkthrough(bounds, skippedSeed) {
         await sleep(500);
       }
       if (filled) {
-        p(`FILLED on HyperCore: ${filled.side === 'A' ? 'sold' : 'bought'} ${filled.sz} HYPE @ ${filled.px}, maker fee ${filled.fee} ${filled.feeToken} (0.040%), oid ${filled.oid}`);
+        p(`FILLED on HyperCore: ${filled.side === 'A' ? 'sold' : 'bought'} ${filled.sz} HYPE @ ${filled.px}, ${filled.crossed ? 'taker' : 'maker'} fee ${filled.fee} ${filled.feeToken} (${filled.crossed ? '0.070%' : '0.040%'}), oid ${filled.oid}`);
         printState(await snapshot(), { noFees: true });
         const last = Number((await snapshot()).lastDispatchBlock);
         while ((await blockNumber()) < last + cooldown) await sleep(500);
