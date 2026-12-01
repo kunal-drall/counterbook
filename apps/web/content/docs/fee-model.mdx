@@ -74,12 +74,12 @@ Every `SwapPriced` event carries a regime label. Regimes exist for observability
 
 ## Exact integer steps
 
-The contract evaluates the formula in integer arithmetic. Unsigned divisions floor and signed divisions truncate toward zero. For HYPE, `szDecimals` is 2.
+The contract evaluates the formula in integer arithmetic. Unsigned divisions floor and signed divisions truncate toward zero. `szDecimals` is the spot token's size decimals and `szDecimalsPerp` the perp's, both from `MandateConfig`. For HYPE, both are 2.
 
 ```text
 mid            = (bid + ask) / 2
 refPriceX18    = mid * 1e18 / 10^(8 - szDecimals)
-oraclePriceX18 = oraclePx * 1e18 / 10^(6 - szDecimals)
+oraclePriceX18 = oraclePx * 1e18 / 10^(6 - szDecimalsPerp)
 gapPips        = (poolPriceX18 - refPriceX18) * 1e6 / refPriceX18
 spreadPips     = (ask - bid) * 1e6 / mid
 basisPips      = |refPriceX18 - oraclePriceX18| * 1e6 / refPriceX18

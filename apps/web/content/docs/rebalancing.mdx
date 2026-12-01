@@ -26,18 +26,18 @@ $X$ is the vault's total HYPE across both legs, $P$ the reference price, and $w^
 The fast loop runs at the end of `afterSwap`, and in `poke()`, which anyone can call when no swaps are flowing. It dispatches at most one order action per `cooldownBlocks`, and every external call inside it has a gas stipend and is wrapped in `try`/`catch`, so it can never revert a swap.
 
 1. **Cheap pre-check (swaps only).** If the cooldown is running, or the swap left less gas than `minGasForLoop`, stop. With no live order, estimate the skew from the hook's cached inventory and stop if it is inside the soft band.
-2. **Full read.** Call `vault.nav()`. Stop if NAV is not valid, if any transfer is in transit, or if the CoreAgent does not yet exist as a HyperCore account.
-3. **Manage a live order.** If the hook has a live order record:
-   - if the HyperCore balance on that side holds nothing, the order filled or was rejected: clear the record and emit `MakerOrderCancelled` with reason 3;
-   - if it is older than `ttlBlocks`, or its price has moved more than the reprice tolerance away from the mid, send a cancel (action 11) and emit `MakerOrderCancelled` with reason 1 or 2.
+2. **Full read.** Call `vault.nav()`. Stop if NAV is not valid or a sweep's transfer is still in flight. Otherwise refresh the hook's cached inventory from the read; `poke()` does this even while the cooldown runs. Then stop if the cooldown is running or the CoreAgent does not yet exist as a HyperCore account.
+3. **Manage a live order.** If the hook has a live order record, read the HyperCore balance on the order's side:
+   - **Nothing on hold.** If the sold token's HyperCore total has changed since the order was placed (`placedCoreBalance()`), the order filled: clear the record and emit `MakerOrderCancelled` with reason 3. If nothing changed, the order may still be on its way, so the hook only concludes it was rejected once `ttlBlocks` have passed (also reason 3). If the hook had sent a cancel, it clears the record without an event.
+   - **Something on hold.** The order rests. If it is older than `ttlBlocks`, or its price has moved more than the reprice tolerance away from the mid, send a cancel (action 11), record the block in `cancelSentBlock()` and emit `MakerOrderCancelled` with reason 1 or 2. If a cancel was already sent and the order still rests, send it again once the cooldown allows (reason 4).
 
-   Either way the loop stops here. A replacement order goes out on a later call, so the agent always cancels before it places.
-4. **Place an order** if $\lvert k \rvert$ is outside the soft band:
+   The record stays in `liveOrder()` until HyperCore shows nothing on hold, and the loop sends nothing new while the order is, or may still be, live. A CoreWriter delay longer than the cooldown therefore never produces a second order, and the agent always cancels before it places.
+4. **Place an order** if nothing rests on either side and $\lvert k \rvert$ is outside the soft band:
    - **Side:** sell HYPE when $k > 0$, buy HYPE when $k < 0$.
-   - **Size:** $\min(\lvert k \rvert, \texttt{maxOrderFraction}) \times \text{NAV} / P$, capped by the free (not held) HyperCore balance of the token being sold, rounded down to a whole lot. Orders under HyperCore's 10 USDC minimum notional are skipped.
+   - **Size:** $\min(\lvert k \rvert, \texttt{maxOrderFraction}) \times \text{NAV} / P$, capped by the free HyperCore balance of the token being sold, rounded down to a whole lot. Free means not on hold, not owed to claimants beyond what HyperEVM idle covers, and for HYPE not the transfer-gas reserve. Orders under HyperCore's 10 USDC minimum notional are skipped.
    - **Price:** see the table below. Rounding to a valid tick only ever makes the order more passive.
    - **Client order id:** `cloid = uint128(keccak256(abi.encode(block.number, nonce))) | 1`. It is never zero, because zero means "no live order".
-5. **Record and emit.** Store the order in `liveOrder()` and emit `MakerOrderPlaced(cloid, isBuy, limitPx, sz, tif, refPx)`.
+5. **Record and emit.** Store the order in `liveOrder()` and the sold token's HyperCore total in `placedCoreBalance()`, then emit `MakerOrderPlaced(cloid, isBuy, limitPx, sz, tif, refPx)`.
 
 | Band | Time in force | Sell HYPE ($k > 0$) | Buy HYPE ($k < 0$) |
 |---|---|---|---|
@@ -51,21 +51,23 @@ The `CoreAgent` checks every order again before encoding it: the asset must be t
 ```mermaid
 stateDiagram-v2
   accTitle: Maker order lifecycle
-  accDescr: The hook starts idle. When the skew passes the soft band and the cooldown allows, it dispatches an order. On a later call, a balance on hold means the order rests; no hold means it filled or was rejected. A resting order returns to idle when its hold clears, or is cancelled when it is too old or the price moved.
+  accDescr: The hook starts idle. When the skew passes the soft band, nothing rests on HyperCore and the cooldown allows, it dispatches an order. On a later call, a balance on hold means the order rests. No hold with a changed balance means it filled; no hold and no change is treated as a rejection only after ttlBlocks. A resting order returns to idle when its hold clears, or is cancelled when it is too old or the price moved. A cancel that has not landed is sent again until the hold clears.
   [*] --> Idle
-  Idle --> Dispatched: skew past softBand, cooldown ok
+  Idle --> Dispatched: skew past softBand, nothing on hold, cooldown ok
   Dispatched --> Resting: later call, hold > 0
-  Dispatched --> Idle: later call, hold == 0 (filled or rejected)
+  Dispatched --> Idle: hold == 0 and balance moved (filled), or ttlBlocks passed (rejected)
   Resting --> Idle: hold == 0 (filled)
   Resting --> Cancelling: age > ttlBlocks or price moved
-  Cancelling --> Idle: cancel sent, next call
+  Cancelling --> Cancelling: still on hold after the cooldown, cancel sent again
+  Cancelling --> Idle: hold == 0
 ```
 
 | `MakerOrderCancelled.reason` | Meaning | Action sent |
 |---|---|---|
 | 1 | Older than `ttlBlocks` | Cancel by cloid |
 | 2 | Price moved more than the reprice tolerance from the mid | Cancel by cloid |
-| 3 | Nothing on hold any more: filled, or rejected or cancelled by HyperCore | None, inferred from balances |
+| 3 | Nothing on hold any more: filled (the sold balance changed), or rejected or never arrived (nothing changed after `ttlBlocks`) | None, inferred from balances |
+| 4 | A cancel was sent earlier but the order still rests | Cancel by cloid, again |
 
 ## What the hook cannot see
 
@@ -80,24 +82,26 @@ So the protocol infers state from HyperCore balances only, read through precompi
 | What the hook reads later | What it concludes |
 |---|---|
 | `hold` > 0 on the order's side | The order is resting |
-| `hold` = 0 and balances changed | The order filled, fully or partly |
-| `hold` = 0 and balances unchanged | It was rejected or cancelled |
+| `hold` = 0 and the sold balance changed | The order filled, fully or partly |
+| `hold` = 0 and balances unchanged | It was rejected or cancelled, or has not arrived yet. The hook waits `ttlBlocks` before concluding. |
 
 NAV is always computed from balances, including `hold`, never from order status. A missed fill therefore never corrupts accounting; it only delays the next rebalance. The app and any indexer can join `MakerOrderPlaced.cloid` with HyperCore's `orderStatus`, `openOrders` and `userFills` for the CoreAgent address to show what happened. See [listen to events](/docs/integrate#listen-to-events).
 
 ## Slow loop: sweep
 
-After several fast-loop rebalances the venues drift apart. Typically the pool leg ends up long the asset that flow sold to it, while the HyperCore float holds the other one. `sweep()` is permissionless and re-equalises them.
+After several fast-loop rebalances the venues drift apart. Typically the pool leg ends up long the asset that flow sold to it, while the HyperCore float holds the other one. `sweep()` is permissionless and moves idle balances between HyperEVM and the HyperCore float. It cannot reach tokens inside the position; those only become idle when a recenter cannot fit them into the new range.
 
-- **Target.** Keep a share $\varphi^{*}$ of NAV on HyperCore (`coreFloatTarget`, 20% by default, capped by `maxCoreFloat`), split at the target weight $w^{*}$. To avoid churn, the float only moves when it is more than 25% (relative) away from its target.
-- **HyperEVM to HyperCore.** The vault removes the liquidity it needs and hands the tokens to the CoreAgent, which bridges them:
+- **Claims first.** For each token, if outstanding redemption claims exceed the vault's HyperEVM idle balance, the sweep brings the shortfall back from HyperCore, never less than 10 USDC of value, so dust claims cannot trigger dust transfers.
+- **Target.** Otherwise it keeps a share $\varphi^{*}$ of NAV on HyperCore (`coreFloatTarget`, 20% by default, capped by `maxCoreFloat`), split at the target weight $w^{*}$. To avoid churn, the float only moves when it is more than 25% (relative) away from its target.
+- **HyperEVM to HyperCore.** The vault hands idle tokens to the CoreAgent, which bridges them:
   - native HYPE is sent to the HYPE system address `0x2222222222222222222222222222222222222222`;
   - USDC goes through Circle's CoreDepositWallet, `deposit(amount, type(uint32).max)`, which credits the spot balance.
-- **HyperCore to HyperEVM.** The CoreAgent sends a send asset action (action 13, spot to spot) to the token's system address. HyperCore credits the same address on HyperEVM in a later block, and the vault pulls the tokens back with `withdrawToVault`.
-- **In-transit lock.** A sweep that moves tokens starts a lock of `transitBlocks` blocks, fixed at deployment. Until it ends, a further sweep, deposits, redemptions, recentering and crystallisation revert, and NAV counts transfers in flight in `transit0` and `transit1`; the fast loop pauses while those are non-zero. This is the simplest correct choice for v0.
+- **HyperCore to HyperEVM.** The CoreAgent sends a send asset action (action 13, spot to spot) to the token's system address. HyperCore credits the same address on HyperEVM in a later block, and the vault pulls the tokens back with `withdrawToVault`. Pulls are only sent from an active HyperCore account.
+- **Cooldown.** `sweep()` can run once every `4 × transitBlocks` blocks; an earlier call reverts with `SweepCooldown`. A call that would move nothing reverts with `NothingToSweep`.
+- **Transfers in flight.** NAV counts a sweep's transfer in `transit0` and `transit1` until the credit shows up on the other venue, or until `transitBlocks` pass. Until then deposits, crystallisation and another sweep revert with `InTransit`; redemptions, claims and recentering keep working. The fast loop neither refreshes its cache nor trades while a transfer is in flight.
 
 <Callout title="Transfer gas on HyperCore">
-A HyperCore to HyperEVM transfer costs 200k gas at the next block's base price, paid from the account's HYPE on HyperCore, so returning USDC needs a small HYPE balance in the book leg.
+A HyperCore to HyperEVM transfer of a non-HYPE token costs 200k gas at the HyperEVM base fee, paid from the account's HYPE on HyperCore. The vault therefore keeps a HYPE reserve on HyperCore (`coreHypeReserveWei`, 0.01 HYPE in both presets) that sell orders and redemption claims never spend. It sends a USDC pull only while free HYPE on HyperCore covers twice that cost at the current `block.basefee`, and a HYPE pull always leaves the larger of the reserve and twice the cost.
 </Callout>
 
 ## Rebalancing cost

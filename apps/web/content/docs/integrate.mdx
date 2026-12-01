@@ -65,6 +65,8 @@ const {
 // amountOut: USDC base units (6 decimals) for selling 1 HYPE
 ```
 
+`contracts/test/Quoter.t.sol` runs Uniswap's V4Quoter against the hook's pool and checks that each quote equals what the swap then delivers, in both directions and after the vault is skewed, when the inventory term changes the fee. A quote holds for the block it was taken in; the hook prices the swap again in the block where it lands.
+
 ## Read the fee and NAV
 
 `quoteFee` runs the same math as `beforeSwap`, on the current block's HyperCore state.
@@ -78,7 +80,7 @@ const [fee, regime, gapPips, spreadPips, skewPips] = await client.readContract({
   functionName: "quoteFee",
   args: [true], // true: a trader selling HYPE to the pool
 });
-console.log(`${formatFeeBps(fee)} bp, ${REGIME_NAMES[regime]}`);
+console.log(`${formatFeeBps(fee)}, ${REGIME_NAMES[regime]}`); // e.g. "5.03 bp, CALM"
 
 const nav = await client.readContract({
   address: deployment.vault,
@@ -91,6 +93,43 @@ if (!nav.ok) {
   // nav.navQuote is USDC base units; nav.pool0 / nav.core0 / ... split it by venue.
 }
 ```
+
+## Deposit
+
+Deposits are proportional to the vault's current composition, so size them with `quoteDeposit` first. It returns the shares and the amounts the vault would actually take in the current block.
+
+```ts
+import { parseEther, parseUnits } from "viem";
+import { counterbookVaultAbi, erc20Abi } from "@counterbook/sdk";
+
+const amount0Max = parseEther("1"); // HYPE, sent as msg.value
+const amount1Max = parseUnits("100", 6); // USDC
+
+const [shares, used0, used1] = await client.readContract({
+  address: deployment.vault,
+  abi: counterbookVaultAbi,
+  functionName: "quoteDeposit",
+  args: [amount0Max, amount1Max],
+});
+// The limiting side sets `shares`; used0 / used1 follow the vault's ratio.
+
+// `wallet` is a viem WalletClient on network.chain with an account attached.
+await wallet.writeContract({
+  address: network.addresses.usdc,
+  abi: erc20Abi,
+  functionName: "approve",
+  args: [deployment.vault, amount1Max], // only used1 is pulled
+});
+await wallet.writeContract({
+  address: deployment.vault,
+  abi: counterbookVaultAbi,
+  functionName: "deposit",
+  args: [amount0Max, amount1Max, (shares * 995n) / 1000n, wallet.account.address], // minShares: 0.5% tolerance
+  value: amount0Max, // must equal amount0Max; unused HYPE is refunded
+});
+```
+
+For redemptions, set `min0` and `min1` by simulating `redeem` from the holder's address. The immediate amounts come out of the pool position at the pool price, not the book mid, so an estimate from `nav()` can be off by the gap. The book-leg part becomes a claim: `claimOf(owner)` shows it, and `claim(to)` pays as much as HyperEVM balances cover.
 
 ## Compute the fee off-chain
 
@@ -156,6 +195,23 @@ const unwatch = client.watchContractEvent({
 
 `info.openOrders(deployment.coreAgent)` and `info.userFills(deployment.coreAgent)` give the resting orders and fills of the vault's HyperCore account.
 
+`liveOrder()` keeps the hook's record until HyperCore shows nothing on hold, even after a cancel. Two getters on the hook implementation show the rest of the bookkeeping. They are not part of `ICounterbookHook`, so they are not in `counterbookHookAbi`:
+
+```ts
+import { parseAbi } from "viem";
+
+const hookBookkeeping = parseAbi([
+  "function cancelSentBlock() view returns (uint64)", // block a cancel was last sent, 0 = none
+  "function placedCoreBalance() view returns (uint128)", // HyperCore total of the sold token at placement, EVM units
+]);
+
+const cancelSentBlock = await client.readContract({
+  address: deployment.hook,
+  abi: hookBookkeeping,
+  functionName: "cancelSentBlock",
+});
+```
+
 ### Verify a past fee
 
 A `SwapPriced` event carries everything needed to check the fee the PoolManager charged. `verifySwapPriced` reapplies steps 8 to 10 of the fee function with the parameters active at that block. The event has no oracle or pool price, so for `DISLOCATED` and `FALLBACK` it trusts the emitted regime and checks the fee against `maxFee` or the fallback fee.
@@ -197,7 +253,7 @@ For a full check, compare `fee` with the `fee` field of the PoolManager's `Swap(
 | `SwapPriced(zeroForOne, fee, gapPips, spreadPips, skewPips, regime, bid, ask)` | Hook | Every swap, with every input of the fee |
 | `ReadFailed(precompile)` | Hook | A HyperCore read failed; the swap paid the fallback fee |
 | `MakerOrderPlaced(cloid, isBuy, limitPx, sz, tif, refPx)` | Hook | The fast loop sent an order. `limitPx`, `sz` and `refPx` are 1e8-scaled. |
-| `MakerOrderCancelled(cloid, reason)` | Hook | 1: too old. 2: price moved. 3: hold cleared (filled or rejected), inferred. |
+| `MakerOrderCancelled(cloid, reason)` | Hook | 1: too old. 2: price moved. 3: nothing on hold any more (filled, or rejected after `ttlBlocks`), inferred. 4: the order still rests after a cancel, so the cancel was sent again. |
 | `CoreActionSent(actionId, data)` | CoreAgent | Raw bytes of every CoreWriter action sent |
 | `BridgedToCore(base, evmAmount)` | CoreAgent | Tokens bridged from HyperEVM to HyperCore |
 | `Deposited(sender, to, amount0, amount1, shares, navQuote)` | Vault | A deposit |
@@ -213,5 +269,6 @@ For a full check, compare `fee` with the `fee` field of the PoolManager's `Swap(
 ## Gas
 
 - `beforeSwap` reverts with `InsufficientGas` if less than 100,000 gas remains when it starts, so a caller cannot starve the HyperCore reads to force the fallback fee. A swap with less gas could not complete anyway.
-- The fast loop in `afterSwap` only runs when the swap still has at least `minGasForLoop` gas, at most once per cooldown. Otherwise the swap simply skips it.
-- Design estimates of the extra cost over a plain v4 swap: about 25,000 to 30,000 gas in `beforeSwap`, about 5,000 to 8,000 in `afterSwap` without a dispatch, and about 80,000 to 100,000 with one. Measure with `forge snapshot` for exact figures.
+- The fast loop in `afterSwap` only runs when the swap still has at least `minGasForLoop` gas (650,000 in both presets), at most once per cooldown. Otherwise the swap simply skips it. Wallets that estimate gas usually send less than that, so in practice the loop mostly runs through `poke()`, which anyone can call.
+- Gas use varies with the market price and the vault's state between estimation and inclusion. If you send an exact gas estimate, add 20 to 30% headroom.
+- Measured with forge against mocked precompiles: `beforeSwap` alone 88,306; a whole swap without a dispatch 226,465; a swap that dispatches a maker order 458,503; a `poke()` that dispatches 294,653. The mocks do not charge HyperEVM's precompile cost, $2000 + 65 \cdot (\text{input} + \text{output bytes})$ per read, or CoreWriter's own cost, so treat these as relative figures. `forge snapshot` reproduces them.

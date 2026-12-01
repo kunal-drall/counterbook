@@ -72,7 +72,7 @@ sequenceDiagram
 
 1. **Price.** `beforeSwap` reads the best bid and offer (BBO) of the HyperCore spot pair and the perp oracle price, plus the pool's own price from `slot0`. It computes the fee and returns it with Uniswap's `OVERRIDE_FEE_FLAG`. If a read fails, the hook charges a fixed fallback fee instead of reverting.
 2. **Swap.** The PoolManager executes the swap at that fee, exactly as for any other dynamic-fee pool.
-3. **Track.** `afterSwap` applies the swap's balance change to the hook's cached copy of the vault inventory.
+3. **Track.** `afterSwap` adds the LP fee the swap paid to the hook's cached copy of the vault inventory. The position is valued at the reference price, so the swap itself does not change the vault's skew.
 4. **Maybe rebalance.** If the vault is now skewed beyond the curator's soft band, the cooldown has passed and the swap left enough gas, the hook asks the CoreAgent to place or cancel an order on HyperCore. Every call in this step is wrapped so it cannot revert the swap.
 
 The [fee model](/docs/fee-model) page has the formula. The [rebalancing](/docs/rebalancing) page covers step 4.
@@ -84,16 +84,17 @@ The vault manages its inventory with two loops on different time scales.
 | Loop | Question it answers | Trigger | Mechanism |
 |---|---|---|---|
 | Fast loop | Is the vault's **net** exposure on target? | `afterSwap`, or `poke()` when no swaps flow | A maker order on HyperCore, or an IOC order past the hard band |
-| Slow loop | Is the inventory split sensibly **between venues**? | `sweep()`, permissionless | Bridge tokens between the pool leg and the book leg |
+| Slow loop | Is the inventory split sensibly **between venues**? | `sweep()`, permissionless | Bridge idle tokens between HyperEVM and the HyperCore float |
 
-After directional flow, the pool leg ends up long the asset traders sold to it. The fast loop sells that excess on HyperCore, so the vault as a whole is back on target while the pool position is untouched. Over time the venues drift apart: the pool leg holds more of one asset and the HyperCore float more of the other. The slow loop moves tokens across to restore the target split.
+After directional flow, the pool leg ends up long the asset traders sold to it. The fast loop sells that excess on HyperCore, so the vault as a whole is back on target while the pool position is untouched. Over time the venues drift apart: the pool leg holds more of one asset and the HyperCore float more of the other. The slow loop moves idle HyperEVM tokens to the float, or float back to HyperEVM, to keep HyperCore's share of NAV near its target. Tokens inside the position only become idle when a recenter cannot fit them into the new range.
 
 ## Liquidity shape
 
 - The vault holds **one** concentrated position, from $P(1 - w)$ to $P(1 + w)$ around the reference price $P$, rounded to the pool's tick spacing. The curator sets the half-width $w$.
-- **`recenter()`** is permissionless. Anyone can call it once the recenter cooldown has passed, provided the vault's guards hold; in particular the pool price must be within `gapTolerance` of the reference price.
-- Recentering unlocks the PoolManager, removes all liquidity (collecting fees), and adds the maximum liquidity the vault's EVM balances allow at the new range.
-- Tokens left over on one side stay idle in the vault and count in NAV. The fast loop neutralises the exposure they add. Recentering never swaps through any AMM.
+- **`recenter()`** is permissionless. Anyone can call it once the recenter cooldown has passed, provided the HyperCore reads succeed and the basis and spread are within their caps. It does not need the pool price to be near the reference, and it does not wait for transfers in flight.
+- Recentering unlocks the PoolManager, removes all liquidity (collecting fees), moves the now-empty pool to the reference price, and adds the maximum liquidity the vault's free EVM balances allow at the new range. Moving an empty pool crosses no liquidity, so it costs nothing and trades against no one.
+- Idle needed for outstanding claims stays out of the position. Recentering never leaves the pool without liquidity: if the new position would be empty, it reverts and the old position stays.
+- Tokens left over on one side stay idle in the vault and count in NAV. The fast loop neutralises the exposure they add. Recentering never swaps against anyone's liquidity, in this pool or any other AMM.
 
 ## What the hook cannot see
 

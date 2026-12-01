@@ -35,12 +35,14 @@ with lengths in bytes. Every ABI word is 32 bytes, so the BBO read costs $2000 +
 
 ## Price scaling
 
-| Value | Scale | HYPE (`szDecimals` = 2) | Example, 2026-11-28 |
+| Value | Scale | HYPE (spot and perp `szDecimals` = 2) | Example, 2026-11-28 |
 |---|---|---|---|
 | Spot price and BBO (`0x808`, `0x80e`) | $10^{8 - \text{szDecimals}}$ | $10^6$ | bid 62,844,000 = 62.844 |
-| Perp oracle (`0x807`) | $10^{6 - \text{szDecimals}}$ | $10^4$ | 628,535 = 62.8535 |
+| Perp oracle (`0x807`) | $10^{6 - \text{szDecimals}_{\text{perp}}}$ | $10^4$ | 628,535 = 62.8535 |
 | CoreWriter `limitPx` and `sz` | $10^8$ | $10^8$ | 62.845 = 6,284,500,000 |
 | Spot balances (`0x801`) | $10^{\text{weiDecimals}}$ | $10^8$ | HYPE in EVM units = total × $10^{10}$; USDC in EVM units = total / 100 |
+
+The perp's size decimals can differ from the spot token's, so the contracts take them separately: `MandateConfig.szDecimalsPerp` scales the oracle price, and `szDecimalsBase` the spot price.
 
 **To a Uniswap v4 price.** The pool's raw price is token1 base units per token0 base unit. From the BBO mid in spot units:
 
@@ -87,7 +89,7 @@ The `CoreAgent` has encoders for three actions and no generic passthrough. Only 
 
 | Id | Action | Fields | CoreAgent constraints |
 |---|---|---|---|
-| 1 | Limit order | `(uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint8 tif, uint128 cloid)` | Asset is the mandate's spot asset. `reduceOnly` is false. Time in force is ALO or IOC. Price is on a valid tick and within `maxOrderDeviation` of the live BBO mid. Size is a whole lot. Notional is at least 10 USDC. Free HyperCore balance covers it. `cloid` is non-zero. |
+| 1 | Limit order | `(uint32 asset, bool isBuy, uint64 limitPx, uint64 sz, bool reduceOnly, uint8 tif, uint128 cloid)` | Asset is the mandate's spot asset. `reduceOnly` is false. Time in force is ALO or IOC. Price is on a valid tick and within `maxOrderDeviation` of the live BBO mid. Size is a whole lot. Notional is at least 10 USDC. Free HyperCore balance covers it; a sell must also leave the HYPE transfer reserve (`coreHypeReserveWei`) untouched. `cloid` is non-zero. |
 | 11 | Cancel by cloid | `(uint32 asset, uint128 cloid)` | Asset is the mandate's spot asset |
 | 13 | Send asset | `(address destination, address subAccount, uint32 sourceDex, uint32 destinationDex, uint64 token, uint64 wei)` | Destination is the system address of one of the two mandate tokens, `subAccount` is zero, both dexes are spot (`type(uint32).max`) and the token is one of the two mandate tokens. HyperCore credits the CoreAgent's own address on HyperEVM. Vault only. |
 
@@ -109,7 +111,7 @@ No code path exists for any other action. These matter most:
 Actions 8 (finalize EVM contract), 10 (cancel by oid), 16 (set abstraction) and 17 (outcome operation) are not reachable either.
 
 <Callout title="HyperCore to HyperEVM transfers">
-Following Hyperliquid's [transfer documentation](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers) and hyper-evm-lib's `bridgeToEvm`, the `CoreAgent` returns tokens with action 13 (send asset) to the token's system address. A transfer costs 200k gas at the next HyperEVM block's base price, paid from the account's HYPE on HyperCore, so moving USDC back needs a small HYPE balance there.
+Following Hyperliquid's [transfer documentation](https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/hyperevm/hypercore-less-than-greater-than-hyperevm-transfers) and hyper-evm-lib's `bridgeToEvm`, the `CoreAgent` returns tokens with action 13 (send asset) to the token's system address. A transfer of a non-HYPE token costs 200k gas at the HyperEVM base fee, paid from the account's HYPE on HyperCore, so moving USDC back needs a small HYPE balance there. The vault keeps `coreHypeReserveWei` of HYPE on HyperCore for this (0.01 HYPE in both presets), and only sends a USDC pull while free HYPE covers twice the cost at the current `block.basefee`. See [sweep](/docs/rebalancing#slow-loop-sweep).
 </Callout>
 
 ## Bridging
@@ -119,11 +121,11 @@ Following Hyperliquid's [transfer documentation](https://hyperliquid.gitbook.io/
 | HyperEVM to HyperCore | Send native HYPE as value to `0x2222222222222222222222222222222222222222` | Circle's CoreDepositWallet, `deposit(amount, type(uint32).max)` (spot balance) |
 | HyperCore to HyperEVM | Send asset (action 13) to `0x2222…2222` | Send asset (action 13) to the USDC system address, `0x2000000000000000000000000000000000000000` (token index 0) |
 
-Every token's HyperCore system address is `0x20` followed by zeros and the token index; HYPE is the exception, at `0x2222…2222`. Transfers settle in a later block, never inside the sending transaction, which is why the vault locks NAV-priced actions while transfers are [in transit](/docs/rebalancing#slow-loop-sweep).
+Every token's HyperCore system address is `0x20` followed by zeros and the token index; HYPE is the exception, at `0x2222…2222`. Transfers settle in a later block, never inside the sending transaction, which is why deposits and crystallisation wait while a transfer is [in flight](/docs/rebalancing#slow-loop-sweep).
 
 ## Account activation
 
-An address becomes a HyperCore user once it receives a HyperCore asset such as USDC, and an address that is not a HyperCore user cannot send CoreWriter actions. The deploy runbook credits the CoreAgent's HyperCore account with 1 USDC, then checks that `0x810` returns true for it. `CoreAgent.coreAccountActive()` exposes the same read, and the hook's fast loop skips rebalancing, without reverting, while it is false.
+An address becomes a HyperCore user once it receives a HyperCore asset such as USDC, and an address that is not a HyperCore user cannot send CoreWriter actions. The deploy runbook credits the CoreAgent's HyperCore account with 1 USDC, then checks that `0x810` returns true for it. `CoreAgent.coreAccountActive()` exposes the same read. While it is false, the hook's fast loop skips rebalancing without reverting, and `sweep()` sends no HyperCore to HyperEVM pulls; transfers into the account are still allowed, because they fund it.
 
 ## Rate limits
 
@@ -148,6 +150,7 @@ HyperEVM produces two kinds of block: small blocks every second with a 3M gas li
 | Spot asset id (orders, BBO) | 10107 | 11035 |
 | Perp index (basis check) | 159 | 135 |
 | HYPE token index | 150 (`szDecimals` 2, `weiDecimals` 8) | 1105 (`szDecimals` 2, `weiDecimals` 8) |
+| HYPE perp `szDecimals` (`szDecimalsPerp`) | 2 | 2 |
 | USDC token index | 0 (`weiDecimals` 8) | 0 (`weiDecimals` 8) |
 | USDC on HyperEVM | `0xb88339CB7199b77E23DB6E890353E22632Ba630f` | `0x2B3370eE501B4a559b57D449569354196457D8Ab` |
 | CoreDepositWallet | `0x6B9E773128f453f5c2C60935Ee2DE2CBc5390A24` | `0x0B80659a4076E9E93C7DbE0f10675A16a3e5C206` |

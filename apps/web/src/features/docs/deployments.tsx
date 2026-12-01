@@ -13,9 +13,9 @@ const NETWORKS: Network[] = [
   {
     chainId: 998,
     name: "HyperEVM testnet (998)",
-    emptyLabel: "Deployment pending",
-    emptyState: "pending",
-    note: "Initial deployment. Uses Counterbook's own PoolManager, because Uniswap has no v4 deployment on 998.",
+    emptyLabel: "Not deployed",
+    emptyState: "none",
+    note: "Would use Counterbook's own PoolManager, because Uniswap has no v4 deployment on 998. Run the stack locally with pnpm devnet.",
   },
   {
     chainId: 999,

@@ -37,7 +37,7 @@ On Hyperliquid the order book is chain state. A HyperEVM contract can read the H
 - **Not a perp hedger.** The book leg trades spot only, so there is no margin, funding or liquidation.
 - **Not a bot with an off-chain key.** The vault's HyperCore account can send only three kinds of action, and has no way to add an API wallet. See [whitelisted actions](/docs/hypercore#whitelisted-actions).
 - **Not an official Uniswap or Hyperliquid product.** Counterbook is built on Uniswap v4 and uses Hyperliquid's HyperCore. It is not affiliated with either.
-- **Not without risk.** Providing liquidity can lose value against holding the assets, maker orders may not fill, and the v0 contracts are unaudited. See [limits](/docs/security#limits).
+- **Not without risk.** Providing liquidity can lose value against holding the assets, maker orders may not fill, and the v0 contracts have had one independent review, not a professional audit. See [limits](/docs/security#limits).
 
 ## Scope
 
@@ -58,4 +58,4 @@ The docs use two scope tags. **v0** is the initial release. Anything marked <Pla
 | Aggregator integrations | <Planned /> |
 | External audit before outside deposits | <Planned /> |
 
-Deployment status for testnet and mainnet is on the [contracts](/docs/contracts#addresses) page.
+Counterbook is not deployed on any chain. To see the whole loop, run the local devnet with `pnpm devnet` (see the [runbook](/docs/runbook#local-devnet)). Deployment status is on the [contracts](/docs/contracts#addresses) page.

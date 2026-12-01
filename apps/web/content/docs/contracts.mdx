@@ -1,6 +1,6 @@
 ---
 title: Contracts
-description: Contract architecture, the published interfaces and events, and addresses on HyperEVM testnet and mainnet.
+description: Contract architecture, the published interfaces and events, and deployment status on HyperEVM testnet and mainnet.
 ---
 
 The contracts are written in Solidity 0.8.26 for the Cancun EVM and built with Foundry. The interfaces in `contracts/src/interfaces/` are the published surface: the SDK's ABIs are generated from them, and existing members are never renamed or removed.
@@ -9,15 +9,15 @@ The contracts are written in Solidity 0.8.26 for the Cancun EVM and built with F
 
 | Contract or library | Responsibility | Mutable state |
 |---|---|---|
-| `CounterbookHook` | Uniswap v4 hook, built on OpenZeppelin's `BaseHook`. Checks the pool key, prices every swap, keeps a cached inventory, runs the fast loop | Wiring (set once), parameter copy, cached inventory, live order, last dispatch block, nonce |
-| `CounterbookVault` | ERC-20 shares. Owns the v4 position. Deposits, redemptions, claims, recentering, sweeps, NAV, performance fee, curator parameters | Parameters, pending parameters, HODL basket, claims, in-transit amounts |
-| `CoreAgent` | The vault's HyperCore account. Encodes three CoreWriter actions and bridges tokens | None beyond immutables |
+| `CounterbookHook` | Uniswap v4 hook, built on OpenZeppelin's `BaseHook`. Checks the pool key, prices every swap, keeps a cached inventory, runs the fast loop | Wiring (set once), parameter copy, cached inventory, live order, `cancelSentBlock`, `placedCoreBalance`, last dispatch block, nonce |
+| `CounterbookVault` | ERC-20 shares. Owns the v4 position. Deposits, redemptions, claims, recentering, sweeps, NAV, performance fee, curator parameters | Parameters, pending parameters, HODL basket, claims, the last sweep's transfers and block, last recenter and crystallisation blocks |
+| `CoreAgent` | The vault's HyperCore account. Encodes three CoreWriter actions and bridges tokens. Deployed by the vault's constructor. | None beyond immutables |
 | `FeeMath` | The pure fee function, ported bit for bit to the SDK | |
 | `HyperCoreReader` | Non-reverting, gas-capped precompile reads | |
-| `CoreActions` | Byte-exact CoreWriter encoders for actions 1, 6 and 11 | |
+| `CoreActions` | Byte-exact CoreWriter encoders for actions 1, 11 and 13 | |
 | `PxRules` | HyperCore tick and lot rounding | |
 | `Mandate` | Validation and unit conversion for the deployment-time `MandateConfig` | |
-| `VaultLib` | NAV across venues, the vault guards, redemption legs, sweep and recenter logic (keeps the vault under the size limit) | |
+| `VaultLib` | NAV across venues, the vault guards, redemption legs, sweep and recenter logic. A linked external library, DELEGATECALLed by the vault on its own storage, to keep the vault under the size limit. | |
 | `ParamsLib` | Checks `Params` against `Bounds`, and `Bounds` against hard limits in the code | |
 
 **Hook permissions.** The hook address is mined so that exactly these flags are set: `beforeInitialize`, `beforeAddLiquidity`, `beforeSwap`, `afterSwap`.
@@ -27,7 +27,7 @@ The contracts are written in Solidity 0.8.26 for the Cancun EVM and built with F
 | `beforeInitialize` | Only one pool. Fee is `DYNAMIC_FEE_FLAG`, `hooks` is the hook itself, currencies are native HYPE and the mandate's quote token, tick spacing matches. Only the deployer (`wirer`) can initialize, and only after wiring. |
 | `beforeAddLiquidity` | Reverts unless the sender is the vault. All liquidity goes through the vault. |
 | `beforeSwap` | Reads HyperCore, computes the fee, returns `fee \| OVERRIDE_FEE_FLAG` on every path, emits `SwapPriced` |
-| `afterSwap` | Applies the swap delta to the cached inventory and maybe runs the fast loop. Never reverts the swap. |
+| `afterSwap` | Adds the LP fee the swap paid (from its `BalanceDelta`) to the cached inventory and maybe runs the fast loop. Never reverts the swap. Skipped when the sender is the vault, which only swaps to realign an empty pool inside `recenter()`. |
 
 **Wiring.** The vault deploys its `CoreAgent` in its constructor, so the agent's `vault` is the deployer of record and `hook` is passed in. The hook's `wire(vault)` can be called once, by the `wirer` address fixed at construction. It checks that the vault and agent point back at the hook and that the vault runs the same `MandateConfig` (by hash) before storing them.
 
@@ -56,13 +56,19 @@ function poke() external;
 
 // v0 implementation additions
 function wire(address vault_) external;
-function syncInventory(uint256 base, uint256 quote) external;   // vault only
+function syncInventory(uint256 extra0, uint256 extra1, int24 tickLower, int24 tickUpper, uint128 liquidity)
+    external;                                                    // vault only
 function syncParams() external;                                  // vault only
-function cachedInventory() external view returns (uint256 base, uint256 quote);
+function cachedInventory() external view
+    returns (uint256 extra0, uint256 extra1, int24 tickLower, int24 tickUpper, uint128 liquidity);
 function hookParams() external view returns (Params memory);
 function fallbackFee() external view returns (uint24);
 function wirer() external view returns (address);
 ```
+
+`extra0` and `extra1` are the vault's net amounts outside the position principal: HyperEVM idle, HyperCore balances and transfers in flight, minus claims. The hook values the cached position at the reference price on every swap to get the skew.
+
+The implementation also has public getters outside the interface: `cancelSentBlock()` (block a cancel was last sent for the live order, 0 = none), `placedCoreBalance()` (HyperCore total of the token the live order sells, at placement), `dispatchNonce()`, and the cancel reason constants `REASON_TTL` 1, `REASON_REPRICE` 2, `REASON_INACTIVE` 3 and `REASON_RETRY` 4.
 
 ### ICounterbookVault
 
@@ -86,6 +92,15 @@ function claimOf(address owner) external view returns (uint256 amount0, uint256 
 function depositsPaused() external view returns (bool);
 function inTransit() external view returns (bool);
 function previewDeposit(uint256 amount0, uint256 amount1) external view returns (uint256 shares);
+
+// v0 implementation additions
+function mandate() external view returns (MandateConfig memory);
+function gapTolerance() external view returns (uint32);                // pips
+function claimsOutstanding() external view returns (uint256 claims0, uint256 claims1);
+function transitState() external view returns (uint256 transit0, uint256 transit1, uint64 until);
+function lastActionBlocks() external view returns (uint64 crystallizedAt, uint64 recenteredAt);
+function quoteDeposit(uint256 amount0Max, uint256 amount1Max)
+    external view returns (uint256 shares, uint256 used0, uint256 used1);
 
 // user actions
 function deposit(uint256 amount0Max, uint256 amount1Max, uint256 minShares, address to)
@@ -121,6 +136,7 @@ function bridgeQuoteToCore(uint256 amount) external;         // vault only
 function withdrawToVault(uint256 amount0, uint256 amount1) external; // vault only
 function spotAsset() external view returns (uint32);
 function maxOrderDeviation() external view returns (uint32);
+function coreHypeReserveWei() external view returns (uint64);   // HYPE kept on HyperCore for transfer gas
 ```
 
 ### Shared types
@@ -129,9 +145,9 @@ function maxOrderDeviation() external view returns (uint32);
 
 | Struct | Holds |
 |---|---|
-| `MandateConfig` | Quote token, CoreDepositWallet, spot index and asset id, perp index, HyperCore token indices, `szDecimals`, `weiDecimals`, EVM decimals, tick spacing. The only thing that differs between mainnet and testnet. |
+| `MandateConfig` | Quote token, CoreDepositWallet, spot index and asset id, perp index, HyperCore token indices, the base `szDecimals`, `weiDecimals`, EVM decimals, tick spacing, and `szDecimalsPerp`, the perp's size decimals used to scale the oracle price. The only thing that differs between mainnet and testnet. |
 | `HookConfig` | `repriceTol` (pips), `maxSlippage` (pips, the IOC limit distance), `minGasForLoop` |
-| `VaultConfig` | `curator`, `protocolFeeRecipient`, `gapTolerance`, `maxOrderDeviation`, `transitBlocks`, `recenterCooldownBlocks` |
+| `VaultConfig` | `curator`, `protocolFeeRecipient`, `gapTolerance`, `maxOrderDeviation`, `transitBlocks`, `recenterCooldownBlocks`, `coreHypeReserveWei` (HYPE kept on HyperCore to pay for transfers back to HyperEVM) |
 
 ## Events
 
@@ -141,7 +157,7 @@ event SwapPriced(bool zeroForOne, uint24 fee, int256 gapPips, uint256 spreadPips
                  uint8 regime, uint64 bid, uint64 ask);
 event ReadFailed(address indexed precompile);
 event MakerOrderPlaced(uint128 indexed cloid, bool isBuy, uint64 limitPx, uint64 sz, uint8 tif, uint64 refPx);
-event MakerOrderCancelled(uint128 indexed cloid, uint8 reason); // 1 TTL, 2 reprice, 3 hold cleared
+event MakerOrderCancelled(uint128 indexed cloid, uint8 reason); // 1 TTL, 2 reprice, 3 inactive (inferred), 4 retry
 
 // CounterbookVault
 event Deposited(address indexed sender, address indexed to, uint256 amount0, uint256 amount1,
@@ -167,6 +183,10 @@ CoreWriter itself also emits a `RawAction` log for every action it receives, whi
 
 ### Counterbook
 
+**Counterbook is not deployed on any chain.** HyperEVM testnet funds could not be obtained for the hookathon, and a mainnet deployment was declined: a real maker order needs a vault of about 105 USDC or more, because one order can be at most 10% of NAV (the code limit on `maxOrderFraction`) and HyperCore's minimum order is 10 USDC. To see the contracts working, run the local devnet from the repository root with `pnpm devnet`. It deploys these contracts on a local chain against simulated HyperCore, as described in the [runbook](/docs/runbook#local-devnet).
+
+The table below reads the deployment records in `@counterbook/sdk`. It will show addresses once a deployment is recorded; until then each network shows no address.
+
 <DeploymentStatus />
 
 ### Uniswap v4 on HyperEVM mainnet (999)
@@ -180,7 +200,7 @@ From the HyperEVM table on Uniswap's [v4 deployments page](https://docs.uniswap.
 | V4Quoter | `0x108Bfe38532C98f8Cd8D7Ab49c9dDAa3675a1c5e` |
 | StateView | `0x1656326235cb9E34Cb58CaDe53AE30789AB32A1A` |
 
-Uniswap has no v4 deployment on testnet (998). The testnet deployment uses its own PoolManager and StateView, listed in its deployment record above once it exists.
+Uniswap has no v4 deployment on testnet (998). A testnet deployment would use its own PoolManager and StateView, listed in its deployment record above once it exists.
 
 ### HyperEVM system addresses
 

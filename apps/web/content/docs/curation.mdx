@@ -34,11 +34,11 @@ The curator controls the fields of `Params`. The defaults below are the illustra
 | `offsetTicks` | ticks | How far behind the touch a maker order rests | 2 | at most 1,000 |
 | `ttlBlocks` | blocks | Cancel a resting order after this many blocks | 30 | above zero |
 | `cooldownBlocks` | blocks | Minimum gap between order dispatches | 10 | at least `minCooldownBlocks` |
-| `basisCap` | pips | Basis above which the regime is `DISLOCATED` | 5,000 (50 bp) | above zero, at most 100% |
-| `spreadCap` | pips | Spread above which the regime is `DISLOCATED` | 3,000 (30 bp) | above zero, at most 100% |
-| `gapCap` | pips | Toxic gap above which the regime is `DISLOCATED` | 20,000 (200 bp) | above zero, at most 100% |
+| `basisCap` | pips | Basis above which the regime is `DISLOCATED` and vault actions revert | 5,000 (50 bp) | above zero, at most `maxBasisCap` |
+| `spreadCap` | pips | Spread above which the regime is `DISLOCATED` and vault actions revert | 3,000 (30 bp) | above zero, at most `maxSpreadCap` |
+| `gapCap` | pips | Toxic gap above which the regime is `DISLOCATED` | 20,000 (200 bp) | above zero, at most `maxGapCap` |
 
-HyperEVM testnet books are thin, so testnet deployments use wider caps than these.
+The design defaults are the mainnet preset in `contracts/script/DeployConfig.sol`. HyperEVM testnet books are thin, so the testnet preset widens the basis, spread and gap caps to 20% each, sets `maxFee` to 300 bp, `beta` to 0.05 and `rangeHalfWidth` to 10%.
 
 ## Bounds
 
@@ -58,9 +58,12 @@ HyperEVM testnet books are thin, so testnet deployments use wider caps than thes
 | `curatorPerfFee` | frac | Curator share of outperformance | 100,000 (10%) | curator plus protocol at most `maxPerfFee` |
 | `protocolPerfFee` | frac | Protocol share of outperformance | 50,000 (5%) | at most 5% |
 | `paramDelayBlocks` | blocks | Wait between proposing and activating parameters | 86,400 small blocks, about 24 hours | set at deployment |
-| `crystallizeEveryBlocks` | blocks | Minimum gap between performance-fee crystallisations | set at deployment | set at deployment |
+| `crystallizeEveryBlocks` | blocks | Minimum gap between performance-fee crystallisations | 86,400 | set at deployment |
+| `maxBasisCap` | pips | Ceiling for `basisCap` | 20,000 (200 bp) | above zero, at most 100% |
+| `maxSpreadCap` | pips | Ceiling for `spreadCap` | 10,000 (100 bp) | above zero, at most 100% |
+| `maxGapCap` | pips | Ceiling for `gapCap` | 50,000 (500 bp) | above zero, at most 100% |
 
-Demonstration deployments may use a short parameter delay, set at deployment and visible in `bounds()`.
+The three cap ceilings exist because these caps decide when swaps pay $f_{\max}$, and the basis and spread caps also gate every vault action: without ceilings a curator could raise them until the guards never trip. The testnet preset sets each ceiling to 250,000 (25%), and shortens `paramDelayBlocks` and `crystallizeEveryBlocks` to 300 blocks, about five minutes, for rehearsal. All of these are visible in `bounds()`.
 
 ## Changing parameters
 
@@ -83,13 +86,13 @@ sequenceDiagram
 
 1. The curator calls `proposeParams(p)`. The vault checks `p` against `Bounds` and emits `ParamsProposed(paramsHash, activatesAt)`. `pendingParams()` shows the proposal.
 2. During `paramDelayBlocks`, every depositor can see the change and redeem if they disagree. This is the v0 answer to strategy migration: the change is public, and everyone can opt out.
-3. After the delay, anyone calls `activateParams()`. The vault emits `ParamsActivated(paramsHash)` and the hook copies the new values.
+3. After the delay, anyone calls `activateParams()`. The vault emits `ParamsActivated(paramsHash)` and the hook copies the new values. If the change moves `targetWeight`, the HODL benchmark below is re-split at the new weight with its value kept, so a weight change is never paid as outperformance.
 
 The curator's other switch is `setDepositsPaused(bool)`, which emits `DepositsPausedSet(paused)`. It stops new deposits only.
 
 ## Performance fee against HODL
 
-The curator is paid only for beating a simple hold of the assets at the target weights. The benchmark is a **HODL basket per share**, recorded at each crystallisation:
+The curator is paid only for beating a simple hold of the assets at the target weights. The benchmark is a **HODL basket per share**, set on the first deposit and reset by every crystallisation that pays a fee:
 
 $$
 b = \frac{w^{*} \cdot \text{PPS}}{P}, \qquad q = (1 - w^{*}) \cdot \text{PPS}
@@ -113,7 +116,7 @@ $$
 
 - `perf` is `curatorPerfFee + protocolPerfFee`. The fee shares are minted to the curator and the protocol fee recipient in that ratio.
 - Minting $\text{feeShares}$ dilutes holders by exactly $F$: solving $\frac{\text{feeShares}}{\text{supply} + \text{feeShares}} \cdot \text{NAV} = F$ gives the expression above.
-- After a fee, the basket resets to the current PPS and price.
+- After a fee, the basket resets to the post-fee PPS and the current price. Deposits do not reset it, which would let anyone erase the high-water mark. The basket is rounded up, so rounding never counts as outperformance.
 - If $\text{PPS}_t \le B_t$, there is no fee and the basket stays where it was. The curator has to make up the shortfall before earning again. The basket therefore acts as a high-water mark measured against holding, not against zero.
 
 Every input is chain state: NAV from both venues and $P$ from HyperCore. Any depositor can recompute the curator's fee from `Crystallized(feeShares, ppsX18, benchmarkX18)`, `hodlBasket()` and `pricePerShare()`.

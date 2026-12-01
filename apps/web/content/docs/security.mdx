@@ -3,11 +3,11 @@ title: Security
 description: The invariants the tests enforce, the threat model, and what v0 deliberately does not do.
 ---
 
-Counterbook's v0 contracts are **unaudited**. An external audit comes before the vault takes outside deposits. <Planned />
+Counterbook's v0 contracts are **not professionally audited**. They have had one independent review, described below, and are not deployed on any chain. An external audit comes before the vault takes outside deposits. <Planned />
 
 ## Invariants
 
-These properties are enforced by unit, fuzz and invariant tests in `contracts/test`.
+These properties are enforced by unit, fuzz and invariant tests in `contracts/test` (133 tests). The invariant campaign runs with `fail_on_revert`, so any unexpected revert fails it.
 
 | Id | Invariant |
 |---|---|
@@ -15,27 +15,31 @@ These properties are enforced by unit, fuzz and invariant tests in `contracts/te
 | I2 | Every `beforeSwap` return has `OVERRIDE_FEE_FLAG` set, and `fee` ≤ `maxFee` ≤ `maxFeeCap`. |
 | I3 | Only the vault can add liquidity to the pool. |
 | I4 | No function lets the curator, or anyone else, move vault assets to an arbitrary address. |
-| I5 | The CoreAgent only encodes actions 1, 11 and 6, within their constraints. Fuzzed over all inputs. |
-| I6 | Deposit, redeem, recenter and crystallize revert whenever a guard fails: reads, gap, basis, in transit. |
-| I7 | NAV is conserved across deposit and redeem: rounding moves the price per share by at most 1 wei per share. |
-| I8 | Within one block, at most one order dispatch per side. |
+| I5 | The CoreAgent only encodes actions 1, 11 and 13, within their constraints. Fuzzed over all inputs. |
+| I6 | NAV-priced vault actions revert whenever a guard they depend on fails: reads, basis and spread for all of them; the gap for deposit, redeem and crystallize; a transfer in flight for deposit, sweep and crystallize. |
+| I7 | NAV per share is conserved across deposit and redeem, within the rounding of NAV itself: the position is valued with floor rounding, so one operation can move NAV by about one raw unit of each token. |
+| I8 | At most one order dispatch per block, and never a second order while the first may still be live. |
+|  | Liabilities (outstanding claims) never exceed assets. |
 
 ## Threat model
 
 | Threat | Mitigation |
 |---|---|
-| Manipulating the pool in the same block, then depositing or redeeming | NAV uses the HyperCore reference price, which EVM transactions cannot move within a block, and vault actions require the pool price to be within `gapTolerance` of it |
+| Manipulating the pool in the same block, then depositing or redeeming | NAV uses the HyperCore reference price, which EVM transactions cannot move within a block. Deposits, redemptions and crystallisation also require the pool price to be within `gapTolerance` of it whenever the pool price can change the position's composition. |
 | Manipulating the HyperCore spot book to move the reference price | The mandate requires a perp: the basis check against the perp oracle trips `DISLOCATED`. Orders are priced relative to the reference and bounded by `maxOrderDeviation`. |
 | Stale or failed reads | Fallback fee on swaps; vault actions revert |
 | Starving the reads of gas to force the fallback fee | `beforeSwap` requires 100,000 gas up front; each read gets a fixed 30,000 |
 | Adverse selection on delayed maker orders | Passive offset behind the touch, TTL cancel, reprice cancel, size cap, IOC past the hard band as the escape hatch |
-| Silent order rejection | Accounting reads balances, not order status; the loop is idempotent |
+| Silent order rejection, or a CoreWriter delay longer than the cooldown | Accounting reads balances, not order status. The order record is kept until HyperCore shows nothing on hold, an unchanged balance is treated as a rejection only after `ttlBlocks`, and a new order goes out only when nothing rests on either side. |
 | Rate-limit exhaustion on HyperCore | Cooldown with an immutable floor, threshold dispatch, cancel before place |
-| Curator misconfiguration | Immutable bounds, a parameter delay, and every depositor can exit during it |
+| Curator misconfiguration | Immutable bounds, including ceilings on the dislocation caps that also gate vault actions, a parameter delay, and every depositor can exit during it |
 | Curator theft | No curator function moves funds; the CoreAgent cannot transfer to arbitrary addresses or add an API wallet |
 | Precompile gas griefing | `READ_GAS` cap per read; the fast loop is skipped when `gasleft()` is below `minGasForLoop`; stipends on every external call in the loop |
 | CoreAgent not yet a HyperCore user | `0x810` check; the loop skips without reverting |
-| Bridging in flight | NAV counts in-transit amounts, and NAV-priced vault actions are locked until they settle |
+| Bridging in flight | NAV counts a transfer only until the credit is observed on the other venue, so nothing is counted twice. Deposits, crystallisation and further sweeps wait for it; redemptions, claims and recentering do not. |
+| Keeping the vault locked with dust redemptions and sweeps | The lock ends on observed credit, `sweep()` has a cooldown of `4 × transitBlocks` blocks, and a claims pull moves at least 10 USDC of value |
+| An empty pool's price moved for free | `recenter()` moves the empty pool back to the reference inside its own unlock and never leaves zero liquidity; the gap guard is skipped when the pool price cannot change the position's composition |
+| Transfers back to HyperEVM failing for lack of HYPE on HyperCore | A HYPE reserve on HyperCore that orders and claims never spend; USDC pulls only while free HYPE covers twice the transfer cost at the current base fee |
 | Share inflation on the initial deposit | Dead shares minted on the initial deposit |
 | Reentrancy | PoolManager lock, plus `nonReentrant` on vault entry points |
 | Licence | Uniswap's PoolManager is under the Business Source License. Mainnet uses Uniswap's listed deployment on 999; a self-deployed PoolManager is used on testnet only. |
@@ -59,10 +63,16 @@ The full list, with the test for each fix, is in the contracts README.
 What v0 does not do, by design or for now:
 
 - **One pair and one curator per deployment.** A vault factory and multiple curators are <Planned />.
-- **No instant full-value redemption.** The book-leg share of a redemption is an asynchronous claim, paid after the next sweep settles.
-- **Some actions wait for transfers.** Deposits and crystallisation wait while a transfer between HyperEVM and HyperCore is in flight. Redemptions, claims and recentering do not. Every NAV-priced action still reverts while HyperCore reads fail or a price guard is tripped.
-- **No visibility into fills.** CoreWriter actions execute a few seconds later and return nothing to the EVM. The vault infers outcomes from balances, so a rebalance can lag.
+- **Not deployed on any chain.** HyperCore behaviour (CoreWriter delay, ALO rejection, transfer timing, the USDC path back to HyperEVM) is modelled in tests and in the local devnet, not yet observed on chain.
+- **No instant full-value redemption.** The book-leg share of a redemption is an asynchronous claim. `claim()` pays it as far as HyperEVM balances allow, first come, first served; a sweep brings the rest back from HyperCore.
+- **Some actions wait for transfers.** Deposits, crystallisation and further sweeps wait while a transfer between HyperEVM and HyperCore is in flight. Redemptions, claims and recentering do not.
+- **No visibility into fills.** CoreWriter actions execute a few seconds later and return nothing to the EVM. The vault infers outcomes from balances, so a rebalance can lag; a silently rejected order is only replaced after `ttlBlocks`.
+- **Rebalancing is capped by the HyperCore float.** `sweep()` cannot move funds out of the position, so the fast loop can stall at a skew the float cannot correct until a recenter.
+- **Small vaults cannot rebalance.** One order is at most `maxOrderFraction` of NAV (10% at most by code, 2% in the presets) and HyperCore's minimum order is 10 USDC. A vault below about 105 USDC of NAV can never place an order; at the preset 2% it needs about 500 USDC.
+- **The fast loop mostly runs through `poke()`.** Wallet-estimated swaps usually carry less gas than `minGasForLoop`.
 - **Orders may not fill.** Maker orders can rest unfilled or be rejected; urgent IOC orders pay the taker fee.
+- **No emergency exit.** NAV-priced actions, redemptions included, revert while HyperCore reads fail or the book is dislocated.
+- **No performance-fee equalisation.** A depositor who enters while the vault is above its HODL benchmark shares the next performance fee.
 - **Fees recapture part of the arbitrage value, not all of it.** A dynamic fee raises the bar for arbitrage against a stale pool; it does not remove loss-versus-rebalancing.
 - **Perp-listed assets only.** The basis check needs a perp oracle, which excludes thin spot-only tokens.
 - **No lending of idle float.** HyperCore's borrow and lend action is not reachable in v0. <Planned />

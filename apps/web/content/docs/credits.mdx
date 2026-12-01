@@ -11,7 +11,7 @@ Counterbook is built on open-source work and on ideas other teams published befo
 |---|---|
 | [Uniswap v4](https://github.com/Uniswap/v4-core) | The PoolManager, hooks, dynamic fees, `StateLibrary`, `LiquidityAmounts`, the V4Quoter and `HookMiner` from [v4-periphery](https://github.com/Uniswap/v4-periphery). Mainnet uses Uniswap's own PoolManager deployment on HyperEVM. |
 | [OpenZeppelin uniswap-hooks](https://github.com/OpenZeppelin/uniswap-hooks) | `BaseHook`, the audited base contract the Counterbook hook extends |
-| [hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib) | Reference for precompile layouts, CoreWriter encodings and the bridging pattern (EVM to HyperCore through `0x2222…2222` and the CoreDepositWallet), and its `CoreSimulatorLib` for fork tests. Counterbook's own readers are non-reverting rewrites for the swap path. |
+| [hyper-evm-lib](https://github.com/hyperliquid-dev/hyper-evm-lib) by Obsidian | The `ICoreWriter` and `ICoreDepositWallet` interfaces, and the reference for precompile layouts, CoreWriter encodings and the bridging pattern that `CoreAgent` and `VaultLib` mirror (`bridgeToCore` through `0x2222…2222` and the CoreDepositWallet, `bridgeToEvm` through send asset to the system address, and HYPE on HyperCore paying for non-HYPE transfers). The CoreWriter encoding tests are cross-checked against it. Counterbook's own readers are non-reverting rewrites for the swap path, and its exchange simulator for tests is its own, because `CoreSimulatorLib` does not model the CoreWriter delay or silent ALO rejection. |
 | [Hyperliquid](https://hyperliquid.gitbook.io/hyperliquid-docs) | HyperEVM, HyperCore, the read precompiles and CoreWriter, as documented by Hyperliquid |
 
 ## Ideas and prior art
