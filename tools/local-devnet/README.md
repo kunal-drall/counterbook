@@ -39,7 +39,9 @@ Foundry (forge and anvil 1.x), and free ports 8545, 8547 and 3105. Network acces
 
 Ctrl-C stops every process it started. Flags: `--no-app`, `--no-scenario`, `--exit` (stop after the
 scenario), `--capture` (Playwright screenshots after the scenario), `--step` (run the scenario one beat
-at a time, see below), `--fresh` (see below). With the devnet up: `pnpm devnet:scenario` runs the
+at a time, see below), `--fresh` (see below), `--bake` (for the hosted devnet image: deploy and seed as
+`--fresh` does, without the app, then write the chain state, simulator state and record to
+`.state/baked` and exit). With the devnet up: `pnpm devnet:scenario` runs the
 walkthrough again, `pnpm devnet:capture` takes the screenshots.
 
 ### Recording: `--fresh` and `--step`
@@ -238,6 +240,7 @@ Output: `tools/local-devnet/.state/screenshots/`.
 | `hypercore.mjs` | price mirror, HyperCore simulator, info API |
 | `scenario.mjs` | the walkthrough |
 | `capture.mjs` | Playwright screenshots (on failure: `FAILED.png` and the position ticket's text) |
+| `hosted.mjs`, `lib/gateway.mjs` | the hosted, read-only devnet (`deploy/railway/Dockerfile`): starts the chain baked by `devnet.mjs --bake`, the simulator and `next start`, replays the walkthrough on a loop (reverting to the post-seed snapshot between runs), and serves everything through one public gateway (read-only JSON-RPC allowlist at `/rpc`, info API at `/hl/info`, per-IP rate limits) |
 | `lib/procs.mjs` | port checks and the `--fresh` cleanup of leftover devnet processes |
 | `lib/register.mjs` | Node module hooks that load `@counterbook/sdk` from its TypeScript source |
 | `lib/common.mjs`, `lib/chain.mjs`, `lib/mirror.mjs` | shared constants, viem clients, the mirror |
