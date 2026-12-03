@@ -26,9 +26,10 @@ const REFRESH_MS = 3_000;
 /**
  * Reads the curator address's code and, if it is a PostQuantumCurator, its key state: one-time keys used of
  * the tree's capacity, the key epoch, the optional hybrid operator and the Merkle root. Refreshed every few
- * seconds while a block number is moving.
+ * seconds while a block number is moving, and at once when `refresh` changes (for example when a proposal
+ * appears, so the keys-used count never lags the pending change it paid for).
  */
-export function usePqCurator(curator: Hex | null, blockNumber: number | null): PqCuratorState {
+export function usePqCurator(curator: Hex | null, blockNumber: number | null, refresh = ""): PqCuratorState {
   const { chainId } = useNetwork();
   const [state, setState] = useState<{ key: string; value: PqCuratorState }>({ key: "", value: { kind: "loading" } });
   const lastRead = useRef({ key: "", at: 0 });
@@ -42,8 +43,9 @@ export function usePqCurator(curator: Hex | null, blockNumber: number | null): P
     if (!curator) return;
     const now = Date.now();
     // Throttle per curator; a read in flight is never cancelled by a newer block (only by a curator change).
-    if (lastRead.current.key === key && now - lastRead.current.at < REFRESH_MS) return;
-    lastRead.current = { key, at: now };
+    const readKey = `${key}:${refresh}`;
+    if (lastRead.current.key === readKey && now - lastRead.current.at < REFRESH_MS) return;
+    lastRead.current = { key: readKey, at: now };
     const client = getPublicClient(chainId);
     (async () => {
       const code = await client.getCode({ address: curator });
@@ -77,7 +79,7 @@ export function usePqCurator(curator: Hex | null, blockNumber: number | null): P
       .catch(() => {
         // keep the last good value; the next block retries
       });
-  }, [chainId, curator, key, blockNumber]);
+  }, [chainId, curator, key, blockNumber, refresh]);
 
   return state.key === key ? state.value : { kind: "loading" };
 }

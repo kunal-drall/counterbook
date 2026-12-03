@@ -274,8 +274,10 @@ async function verifyFresh() {
   if (pending[2]) problems.push('a curator change is pending');
   if (live.cloid !== 0n) problems.push('the hook has a live order');
   if (st.orders?.length) problems.push(`the HyperCore simulator has seen ${st.orders.length} order(s)`);
-  // The seed itself makes at most two arbitrage swaps (realigning the empty and the seeded pool).
-  if (swaps.length > 2) problems.push(`${swaps.length} pool swaps since deployment (the seed makes at most 2): demo swaps already ran`);
+  // The seed realigns the empty and then the seeded pool; on a moving book each realignment can take two
+  // passes (a buy, then a sell back), so up to four seed swaps. The walkthrough's own state (target weight,
+  // proposal, orders) is checked above.
+  if (swaps.length > 4) problems.push(`${swaps.length} pool swaps since deployment (the seed makes at most 4): demo swaps already ran`);
   if (problems.length) {
     throw new Error(
       `this devnet is not fresh:\n  - ${problems.join('\n  - ')}\nStop the devnet (Ctrl-C in its terminal), run \`pnpm devnet --fresh\`, wait for "Ready to record", then run this again.`,
@@ -619,7 +621,7 @@ async function captureDevnet(browser) {
     await scenario.waitPrompt(); // the countdown runs inside the walkthrough until the delay has passed
     const cdEnd = rec.t() + 0.3;
     await page.waitForTimeout(300);
-    const cdSpeed = speed(cdStart, cdEnd, 4.5, 'curator delay countdown');
+    const cdSpeed = speed(cdStart, cdEnd, 8.5, 'curator delay countdown');
     await scenario.advance(/Activate/);
     await scenario.waitFor(/tx activateParams/);
     await page.waitForTimeout(1200);

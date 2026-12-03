@@ -107,7 +107,7 @@ export function CuratorPane({ vault, blockNumber }: { vault: VaultJSON | null; b
             )
           ) : null}
         </div>
-        <CuratorKey curator={vault.curator} blockNumber={blockNumber} />
+        <CuratorKey curator={vault.curator} blockNumber={blockNumber} refresh={`${vault.pending?.exists ?? false}:${vault.pending?.activatesAt ?? ""}`} />
         {pending ? (
           <div className="transit-outline rounded-[2px] px-3 py-2.5" role="status" aria-live="polite">
             <p className="type-value text-transit">Parameter change pending</p>
@@ -148,8 +148,8 @@ export function CuratorPane({ vault, blockNumber }: { vault: VaultJSON | null; b
 const PQ_DOCS = "https://counterbook.xyz/docs/post-quantum";
 
 /** What holds the curator role. A PostQuantumCurator shows its hash-based key's state, read on-chain. */
-function CuratorKey({ curator, blockNumber }: { curator: VaultJSON["curator"]; blockNumber: number | null }) {
-  const k = usePqCurator(curator, blockNumber);
+function CuratorKey({ curator, blockNumber, refresh }: { curator: VaultJSON["curator"]; blockNumber: number | null; refresh: string }) {
+  const k = usePqCurator(curator, blockNumber, refresh);
   if (!curator || k.kind === "loading") return null;
   if (k.kind !== "pq") {
     return (
