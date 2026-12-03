@@ -134,7 +134,23 @@ function screen(item) {
   return null;
 }
 
-async function forwardJson(url, payload, timeoutMs = 15_000) {
+/**
+ * POSTs `payload` to an internal service. Connection failures are retried for `retryMs`: the replay loop
+ * restarts the simulator between runs (a second or two), and visitors' requests wait it out instead of failing.
+ */
+async function forwardJson(url, payload, timeoutMs = 15_000, retryMs = 8_000) {
+  const until = Date.now() + retryMs;
+  for (;;) {
+    try {
+      return await forwardOnce(url, payload, timeoutMs);
+    } catch (e) {
+      if (e?.name === 'AbortError' || Date.now() >= until) throw e;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+}
+
+async function forwardOnce(url, payload, timeoutMs) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
