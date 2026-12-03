@@ -230,8 +230,14 @@ async function handleInfo(req, res, { infoUrl, allow, allowGlobal, allowMainnet 
   }
   if (MAINNET_PROXIED.has(body.type) && !allowMainnet('all')) return send(res, 429, { error: 'Rate limited' }, { 'retry-after': '5' });
   try {
-    const { status, text } = await forwardJson(infoUrl, body, 10_000);
-    return send(res, status, text);
+    // Right after a restart the simulator may answer 5xx until its first mirror tick; wait that out too.
+    const until = Date.now() + 12_000;
+    let r = await forwardJson(infoUrl, body, 10_000, 12_000);
+    while (r.status >= 500 && Date.now() < until) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      r = await forwardJson(infoUrl, body, 10_000, Math.max(0, until - Date.now()));
+    }
+    return send(res, r.status, r.text);
   } catch {
     return send(res, 503, { error: 'The simulated HyperCore is restarting; retry in a moment' });
   }
