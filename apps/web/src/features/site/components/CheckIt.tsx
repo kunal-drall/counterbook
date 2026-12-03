@@ -37,6 +37,17 @@ export function CheckIt() {
           </div>
           <div className="cb-dl-row">
             <dt>
+              Post-quantum curator
+              <small>The curator role held by a hash-based key, verified on-chain over keccak-256</small>
+            </dt>
+            <dd>
+              <a className="cb-link" href={`${DOCS_PATH}/post-quantum`}>
+                counterbook.xyz/docs/post-quantum
+              </a>
+            </dd>
+          </div>
+          <div className="cb-dl-row">
+            <dt>
               Watch it run
               <small>Read-only hosted devnet: simulated HyperCore, prices mirrored live, walkthrough on a loop</small>
             </dt>

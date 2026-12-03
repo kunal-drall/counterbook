@@ -9,7 +9,7 @@ Each vault runs one **mandate**: a pair, a curator and a set of parameters. The 
 
 | Role | Can | Cannot |
 |---|---|---|
-| Curator (one address, for example a Safe multisig) | Propose parameters inside the bounds. Pause new deposits. | Move funds, change the HyperCore account, pause redemptions or claims, exceed a bound, skip the delay |
+| Curator (one address, for example a Safe multisig or a [`PostQuantumCurator`](/docs/post-quantum)) | Propose parameters inside the bounds. Pause new deposits. | Move funds, change the HyperCore account, pause redemptions or claims, exceed a bound, skip the delay |
 | Protocol | Receive its share of the performance fee, at a rate fixed at deployment | Anything else. There are no admin functions. |
 | Anyone | Swap, deposit, redeem, claim, and call `poke`, `sweep`, `recenter`, `crystallize`, `activateParams` | |
 

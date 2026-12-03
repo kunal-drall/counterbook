@@ -48,6 +48,7 @@ import {
   sleep,
 } from './lib/common.mjs';
 import { multicall3CreationCode } from './lib/chain.mjs';
+import { devnetCuratorKeys } from './lib/pq.mjs';
 import { readMainnetMarket, writeMarket } from './lib/mirror.mjs';
 import { describeHolders, portBusy, stopStaleDevnet } from './lib/procs.mjs';
 
@@ -259,6 +260,8 @@ async function installMocks(accounts, mockAt) {
 }
 
 async function deploy(accounts, market) {
+  const pq = devnetCuratorKeys();
+  log.info(`post-quantum curator key: height ${pq.height} (${2 ** pq.height} one-time keys), root ${pq.root}`);
   log.info(`forge script Devnet.s.sol (compiles contracts/src and the devnet contracts, about 40 s), reference bbo ${market.bid} / ${market.ask}`);
   const out = run(
     'forge',
@@ -270,6 +273,9 @@ async function deploy(accounts, market) {
         REF_BID: market.bid.toString(),
         REF_ASK: market.ask.toString(),
         CURATOR: accounts[ROLE.curator],
+        PQ_ROOT: pq.root,
+        PQ_SEED: pq.seed,
+        PQ_HEIGHT: String(pq.height),
         PROTOCOL_FEE_RECIPIENT: accounts[ROLE.protocol],
         DEVNET_PARAM_DELAY_BLOCKS: process.env.DEVNET_PARAM_DELAY_BLOCKS ?? '30',
         DEVNET_CRYSTALLIZE_EVERY_BLOCKS: process.env.DEVNET_CRYSTALLIZE_EVERY_BLOCKS ?? '60',
@@ -290,7 +296,10 @@ async function deploy(accounts, market) {
       [record.hook, 'deployHook'],
       [record.vault, 'deployVault'],
       [record.devnet.swapRouter, 'deploySwapRouter'],
-    ].map(([a, n]) => [a.toLowerCase(), n]),
+      [record.devnet.postQuantumCurator, 'deployPostQuantumCurator'],
+    ]
+      .filter(([a]) => a && !/^0x0{40}$/i.test(a))
+      .map(([a, n]) => [a.toLowerCase(), n]),
   );
   const mockAddrs = new Set(Object.values(mockAt).map((a) => a.toLowerCase()));
   const txs = {};

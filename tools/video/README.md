@@ -2,7 +2,7 @@
 
 Two scripts build the Counterbook hookathon demo video (at most 5:00):
 
-- `capture.mjs` records the **silent** visual track: twelve segments, `out/segments/S01.mp4` ... `S12.mp4`,
+- `capture.mjs` records the **silent** visual track: thirteen segments, `out/segments/S01.mp4` ... `S13.mp4`,
   plus `out/manifest.json` and `out/preview-silent.mp4` (all segments joined, for rehearsing).
 - `assemble.mjs` lays **your own recorded voice** over them and writes `out/counterbook-demo.mp4`.
 
@@ -44,13 +44,13 @@ Re-capturing:
 
 | Command | What it does |
 |---|---|
-| `node tools/video/capture.mjs --only S04` | one segment (or a list: `--only S01,S12`, a range: `--only S01-S05`) |
-| `node tools/video/capture.mjs --only slides` | S01-S05 and S12 |
-| `node tools/video/capture.mjs --only devnet` | S06-S10 |
+| `node tools/video/capture.mjs --only S04` | one segment (or a list: `--only S01,S13`, a range: `--only S01-S05`) |
+| `node tools/video/capture.mjs --only slides` | S01-S06 and S13 |
+| `node tools/video/capture.mjs --only devnet` | S07-S11 |
 | `node tools/video/capture.mjs --recut` | re-cut the segments from the raw recordings in `out/raw/` without recording again |
-| `--reuse-forge` | S11 reuses `out/raw/forge-test.ansi` instead of running `forge test` again |
+| `--reuse-forge` | S12 reuses `out/raw/forge-test.ansi` instead of running `forge test` again |
 
-S06-S10 are one continuous run of the walkthrough, so asking for any of them runs the whole devnet session
+S07-S11 are one continuous run of the walkthrough, so asking for any of them runs the whole devnet session
 on a fresh devnet (restart it with `pnpm devnet --fresh` first) and rewrites only the segments you asked for.
 Re-capturing all five together keeps them consistent with each other.
 
@@ -63,13 +63,14 @@ Re-capturing all five together keeps them consistent with each other.
 | S03 | 22 s | slide 3, the insight |
 | S04 | 28 s | slide 4, entered at the start so the counterweight animation plays, then held |
 | S05 | 18 s | slide 5, curation |
-| S06 | 15 s | the devnet app: whole terminal with the "Local devnet. Not a live deployment." banner, then the market strip and the book ladder |
-| S07 | 28 s | swaps: sell 4 HYPE, buy with 600 USDC, arbitrage back; the fee pane (terms, regime, "matches the hook") and the Activity feed |
-| S08 | 22 s | curator proposes 50% -> 35% (countdown sped up), then activates; Inventory skew and the fee pane |
-| S09 | 32 s | `poke()` places the maker order: the ladder, Book leg orders (joined by cloid), the fill (or the TTL cancel), Inventory skew after |
-| S10 | 20 s | redeem, the claim waiting, sweep, claim, crystallize: "Your position" > Claim and Activity |
-| S11 | 22 s | 12 s of the recorded `forge test` output scrolling to its summary line, then `/pitch#6` |
-| S12 | 16 s | `/pitch#7`, what's next |
+| S06 | 26 s | slide 6, the post-quantum curator |
+| S07 | 15 s | the devnet app: whole terminal with the "Local devnet. Not a live deployment." banner, then the market strip and the book ladder |
+| S08 | 28 s | swaps: sell 4 HYPE, buy with 600 USDC, arbitrage back; the fee pane (terms, regime, "matches the hook") and the Activity feed |
+| S09 | 22 s | curator proposes 50% -> 35% (countdown sped up), then activates; Inventory skew and the fee pane |
+| S10 | 32 s | `poke()` places the maker order: the ladder, Book leg orders (joined by cloid), the fill (or the TTL cancel), Inventory skew after |
+| S11 | 20 s | redeem, the claim waiting, sweep, claim, crystallize: "Your position" > Claim and Activity |
+| S12 | 22 s | 12 s of the recorded `forge test` output scrolling to its summary line, then `/pitch#7` |
+| S13 | 16 s | `/pitch#8`, what's next |
 
 What each segment actually showed in your capture (the order outcome, speed-up factors, the swap checks) is in
 `out/manifest.json` under `onScreen`. Read it before you write your talking points: if the order did not fill,
@@ -90,7 +91,7 @@ Watch `out/preview-silent.mp4` once or twice and say your points along with it (
 tools/video/voice/S01.m4a
 tools/video/voice/S02.m4a
 ...
-tools/video/voice/S12.m4a
+tools/video/voice/S13.m4a
 ```
 
 Accepted: `.m4a`, `.wav`, `.mp3`, `.aac`, `.mov` (one file per segment).
@@ -134,7 +135,7 @@ everything to `out/assemble-report.json`.
 - **"this devnet is not fresh"**: the walkthrough or a capture already ran on it. Ctrl-C the devnet, run
   `pnpm devnet --fresh`, wait for "Ready to record", run the capture again.
 - **"the app is not answering at http://localhost:3105"**: the devnet is not running, or still starting.
-- **The order did not fill** (S09 shows the TTL cancel): that is the market, not a bug. Say so in the
+- **The order did not fill** (S10 shows the TTL cancel): that is the market, not a bug. Say so in the
   narration, or restart the devnet and capture `--only devnet` again for a fill.
 - **A segment came out longer than its target**: the walkthrough's waits vary with the market and the
   cooldowns. Sped-up parts keep it close; the manifest lists each part and its factor. Trim your narration

@@ -7,6 +7,7 @@ import {
   counterbookHookAbi,
   counterbookVaultAbi,
   decodeCoreAction,
+  postQuantumCuratorAbi,
   type DecodedCoreAction,
 } from "@counterbook/sdk";
 import { useDocumentVisible } from "../lib/hooks";
@@ -18,7 +19,7 @@ export type ChainEvent = {
   blockNumber: number;
   txHash: Hex;
   logIndex: number;
-  source: "vault" | "hook" | "coreWriter";
+  source: "vault" | "hook" | "curator" | "coreWriter";
   name: string;
   args: Record<string, unknown>;
   action?: DecodedCoreAction;
@@ -46,6 +47,7 @@ const FORWARD_EVERY_MS = 4_000;
 
 const rawActionEvent = coreWriterAbi.find((x) => x.type === "event" && x.name === "RawAction")!;
 const eventAbi = [...counterbookVaultAbi, ...counterbookHookAbi].filter((x) => x.type === "event");
+const curatorEventAbi = postQuantumCuratorAbi.filter((x) => x.type === "event");
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,7 +55,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * Vault and hook events plus the CoreAgent's CoreWriter actions, from the deployment block on.
  * Recent blocks first, then forward every few seconds. Empty (and idle) before deployment.
  */
-export function useEvents(): EventsState {
+export function useEvents(curator?: Hex | null): EventsState {
   const { chainId, net } = useNetwork();
   const dep = net.deployment;
   const visible = useDocumentVisible();
@@ -61,7 +63,7 @@ export function useEvents(): EventsState {
   const stateKey = useRef("");
 
   useEffect(() => {
-    const key = `${chainId}:${dep?.vault ?? "none"}`;
+    const key = `${chainId}:${dep?.vault ?? "none"}:${curator ?? ""}`;
     if (stateKey.current !== key) {
       stateKey.current = key;
       setState(EMPTY);
@@ -76,7 +78,9 @@ export function useEvents(): EventsState {
     let high: bigint | null = null;
 
     const fetchRange = async (from: bigint, to: bigint): Promise<ChainEvent[]> => {
-      const [contractLogs, rawLogs] = await Promise.all([
+      // The curator's address is included so a PostQuantumCurator's Executed events show up; an ordinary
+      // account emits no logs, so including it costs nothing.
+      const [contractLogs, rawLogs, curatorLogs] = await Promise.all([
         client.getLogs({ address: [dep.vault, dep.hook], fromBlock: from, toBlock: to }),
         client.getLogs({
           address: net.addresses.coreWriter,
@@ -85,6 +89,7 @@ export function useEvents(): EventsState {
           fromBlock: from,
           toBlock: to,
         }),
+        curator ? client.getLogs({ address: curator, fromBlock: from, toBlock: to }) : Promise.resolve([] as Log[]),
       ]);
       const out: ChainEvent[] = [];
       const parsed = parseEventLogs({ abi: eventAbi, logs: contractLogs as Log[], strict: false });
@@ -97,6 +102,18 @@ export function useEvents(): EventsState {
           txHash: l.transactionHash,
           logIndex: l.logIndex,
           source,
+          name: l.eventName ?? "Unknown",
+          args: (l.args ?? {}) as Record<string, unknown>,
+        });
+      }
+      for (const l of parseEventLogs({ abi: curatorEventAbi, logs: curatorLogs as Log[], strict: false })) {
+        if (l.blockNumber == null || l.transactionHash == null || l.logIndex == null) continue;
+        out.push({
+          key: `${l.transactionHash}:${l.logIndex}`,
+          blockNumber: Number(l.blockNumber),
+          txHash: l.transactionHash,
+          logIndex: l.logIndex,
+          source: "curator",
           name: l.eventName ?? "Unknown",
           args: (l.args ?? {}) as Record<string, unknown>,
         });
@@ -203,7 +220,7 @@ export function useEvents(): EventsState {
     return () => {
       stopped = true;
     };
-  }, [chainId, dep, net.addresses.coreWriter, net.localDevnet, visible]);
+  }, [chainId, dep, curator, net.addresses.coreWriter, net.localDevnet, visible]);
 
   // Block timestamps for the most recent event blocks (for readable times).
   const want = state.events

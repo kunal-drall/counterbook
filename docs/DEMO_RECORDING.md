@@ -253,7 +253,7 @@ cat ../tools/local-devnet/.state/coverage.txt           # saved from the run bef
 Point at the pass counts, the audit regression test names, and the coverage summary.
 
 - The whole suite: unit, integration, fuzz, invariant (run with `fail_on_revert`), audit regression and
-  Quoter tests. Say the pass count your terminal shows (133 at the last handoff).
+  Quoter tests. Say the pass count your terminal shows (170 at the last handoff).
 - One independent review found 1 High, 3 Medium, 3 Low and 6 Informational issues. All are fixed, and each
   proof-of-concept is kept as a regression test.
 - `Quoter.t.sol` shows that Uniswap's own V4Quoter quotes exactly what the swap executes, even with the vault

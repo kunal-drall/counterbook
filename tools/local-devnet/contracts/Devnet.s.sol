@@ -16,6 +16,7 @@ import {StateView} from "@uniswap/v4-periphery/src/lens/StateView.sol";
 
 import {CounterbookHook} from "src/CounterbookHook.sol";
 import {CounterbookVault} from "src/CounterbookVault.sol";
+import {PostQuantumCurator} from "src/PostQuantumCurator.sol";
 import {FeeMath} from "src/libraries/FeeMath.sol";
 import {Params, Bounds, MandateConfig, HookConfig, VaultConfig} from "src/interfaces/CounterbookTypes.sol";
 import {DeployConfig} from "script/DeployConfig.sol";
@@ -45,6 +46,9 @@ import {DevnetCoreWriter} from "./DevnetCoreWriter.sol";
 ///    (DEVNET_PARAM_DELAY_BLOCKS, DEVNET_CRYSTALLIZE_EVERY_BLOCKS) so a curator change and a
 ///    crystallization fit in a demo. Both are visible on-chain through vault.bounds().
 ///  - A PoolSwapTest router (v4-core) is deployed for the scenario's swaps.
+///  - With PQ_ROOT set (devnet.mjs sets it), the vault's curator is a PostQuantumCurator over the devnet's
+///    public test hash-based key (PQ_ROOT / PQ_SEED / PQ_HEIGHT), in hybrid mode with the CURATOR account as
+///    its operator. Every curator action then needs a hash-based signature verified on-chain.
 ///  - The record goes to packages/sdk/src/deployments/local.json (gitignored), never to the committed
 ///    contracts/deployments/<chainId>.json or packages/sdk/src/deployments/<chainId>.json.
 contract Devnet is Script {
@@ -62,6 +66,7 @@ contract Devnet is Script {
         address vault;
         address coreAgent;
         address swapRouter;
+        address postQuantumCurator;
         bytes32 poolId;
         uint160 sqrtPriceX96;
     }
@@ -72,7 +77,9 @@ contract Devnet is Script {
         uint64 refBid = uint64(vm.envUint("REF_BID"));
         uint64 refAsk = uint64(vm.envUint("REF_ASK"));
         require(refBid != 0 && refAsk >= refBid, "REF_BID / REF_ASK");
-        address curator = vm.envOr("CURATOR", deployer);
+        address curatorOperator = vm.envOr("CURATOR", deployer);
+        address curator = curatorOperator;
+        bytes32 pqRoot = vm.envOr("PQ_ROOT", bytes32(0));
         address recipient = vm.envOr("PROTOCOL_FEE_RECIPIENT", deployer);
         bytes32 salt = vm.envOr("SALT", bytes32(uint256(0xC0B)));
 
@@ -94,6 +101,13 @@ contract Devnet is Script {
 
         d.poolManager = address(new PoolManager{salt: salt}(deployer));
         d.stateView = address(new StateView{salt: salt}(IPoolManager(d.poolManager)));
+
+        if (pqRoot != bytes32(0)) {
+            d.postQuantumCurator = address(
+                new PostQuantumCurator(pqRoot, vm.envBytes32("PQ_SEED"), uint8(vm.envUint("PQ_HEIGHT")), curatorOperator)
+            );
+            curator = d.postQuantumCurator;
+        }
 
         bytes memory hookArgs = abi.encode(d.poolManager, m, hc, deployer);
         (address predicted, bytes32 hookSalt) = HookMiner.find(
@@ -126,13 +140,14 @@ contract Devnet is Script {
         d.swapRouter = address(new PoolSwapTest(IPoolManager(d.poolManager)));
         vm.stopBroadcast();
 
-        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) _write(d, key, curator, recipient, deployer, b);
+        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) _write(d, key, curator, curatorOperator, recipient, deployer, b);
         console2.log("poolManager", d.poolManager);
         console2.log("stateView", d.stateView);
         console2.log("hook", d.hook);
         console2.log("vault", d.vault);
         console2.log("coreAgent", d.coreAgent);
         console2.log("swapRouter", d.swapRouter);
+        console2.log("postQuantumCurator", d.postQuantumCurator);
     }
 
     function _mock(string memory name, address at) internal pure {
@@ -141,9 +156,15 @@ contract Devnet is Script {
 
     /// @dev SDK Deployment format (see packages/sdk/src/deployments/index.ts) plus a `devnet` block.
     /// `txs` and `deployBlock` are filled from the broadcast receipts by devnet.mjs.
-    function _write(Out memory d, PoolKey memory key, address curator, address recipient, address deployer, Bounds memory b)
-        internal
-    {
+    function _write(
+        Out memory d,
+        PoolKey memory key,
+        address curator,
+        address curatorOperator,
+        address recipient,
+        address deployer,
+        Bounds memory b
+    ) internal {
         string memory pk = "poolKey";
         vm.serializeAddress(pk, "currency0", Currency.unwrap(key.currency0));
         vm.serializeAddress(pk, "currency1", Currency.unwrap(key.currency1));
@@ -159,6 +180,8 @@ contract Devnet is Script {
         vm.serializeString(dv, "note", "Local anvil devnet. Not a deployment on any public network.");
         vm.serializeAddress(dv, "deployer", deployer);
         vm.serializeAddress(dv, "curator", curator);
+        vm.serializeAddress(dv, "curatorOperator", curatorOperator);
+        vm.serializeAddress(dv, "postQuantumCurator", d.postQuantumCurator);
         vm.serializeAddress(dv, "protocolFeeRecipient", recipient);
         vm.serializeAddress(dv, "swapRouter", d.swapRouter);
         vm.serializeUint(dv, "sqrtPriceX96", d.sqrtPriceX96);

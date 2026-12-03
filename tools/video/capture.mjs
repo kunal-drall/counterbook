@@ -1,18 +1,18 @@
-// node tools/video/capture.mjs [--only S07[,S08...]|slides|devnet] [--recut] [--reuse-forge]
+// node tools/video/capture.mjs [--only S08[,S09...]|slides|devnet] [--recut] [--reuse-forge]
 //
 // Captures the silent visual track of the Counterbook demo video, one MP4 per segment
 // (tools/video/out/segments/SNN.mp4, 1920x1080, 30 fps, H.264 yuv420p, no audio), plus out/manifest.json and
 // out/preview-silent.mp4 (all segments joined). Nothing on screen is staged:
-//   - S01-S05, S11 (second half), S12: the real /pitch deck served by the devnet's app;
-//   - S06-S10: the real app at http://localhost:3105 on a fresh `pnpm devnet --fresh`, while this script runs
+//   - S01-S06, S12 (second half), S13: the real /pitch deck served by the devnet's app;
+//   - S07-S11: the real app at http://localhost:3105 on a fresh `pnpm devnet --fresh`, while this script runs
 //     the real walkthrough (`scenario.mjs --step`) and presses Enter for each beat;
-//   - S11 (first half): the captured stdout of a real `forge test` run in contracts/, replayed in a
+//   - S12 (first half): the captured stdout of a real `forge test` run in contracts/, replayed in a
 //     terminal-styled page with a "recorded output" caption.
 // Waits (curator countdown, order fill, sweep, crystallize interval) are sped up with setpts, and the factor is
 // burned into the corner while it plays ("6x speed"), so the compression is visible.
 //
 // Requires a running devnet. The app segments need it fresh: no demo swaps, no curator proposal, no order.
-//   --only    capture some segments. The app segments S06-S10 are one continuous run of the walkthrough, so
+//   --only    capture some segments. The app segments S07-S11 are one continuous run of the walkthrough, so
 //             asking for any of them runs the whole devnet session (on a fresh devnet) and rewrites only the
 //             ones asked for.
 //   --recut   re-cut the segments from the raw recordings in out/raw (no recording; for adjusting cuts).
@@ -64,13 +64,14 @@ const SEGMENTS = [
     onScreen: '/pitch slide 4, entered at the start so the counterweight animation plays (fee = base + gap + spread + skew; pool leg vs book leg), then held.',
   },
   { id: 'S05', title: 'Curation', target: 18, kind: 'slide', slide: 5, onScreen: '/pitch slide 5: the curator steers within fixed bounds and is paid only for beating HODL.' },
-  { id: 'S06', title: 'Devnet app overview', target: 15, kind: 'devnet', onScreen: '' },
-  { id: 'S07', title: 'Swaps priced from the book', target: 28, kind: 'devnet', onScreen: '' },
-  { id: 'S08', title: 'Curator: target weight 50% to 35%', target: 22, kind: 'devnet', onScreen: '' },
-  { id: 'S09', title: 'Maker order on the book', target: 32, kind: 'devnet', onScreen: '' },
-  { id: 'S10', title: 'Redemption, claim, crystallize', target: 20, kind: 'devnet', onScreen: '' },
-  { id: 'S11', title: 'Proof: forge test, then the proof slide', target: 22, kind: 'proof', slide: 6, onScreen: '' },
-  { id: 'S12', title: "What's next", target: 16, kind: 'slide', slide: 7, onScreen: "/pitch slide 7: what's next." },
+  { id: 'S06', title: 'Post-quantum curator', target: 30, kind: 'slide', slide: 6, onScreen: '/pitch slide 6: "One key steers the vault. It can be post-quantum." PostQuantumCurator, keccak-256 only, the verification gas, 0 lines changed in the hook and vault.' },
+  { id: 'S07', title: 'Devnet app overview', target: 15, kind: 'devnet', onScreen: '' },
+  { id: 'S08', title: 'Swaps priced from the book', target: 28, kind: 'devnet', onScreen: '' },
+  { id: 'S09', title: 'Curator: hash-signed change, 50% to 35%', target: 26, kind: 'devnet', onScreen: '' },
+  { id: 'S10', title: 'Maker order on the book', target: 32, kind: 'devnet', onScreen: '' },
+  { id: 'S11', title: 'Redemption, claim, crystallize', target: 20, kind: 'devnet', onScreen: '' },
+  { id: 'S12', title: 'Proof: forge test, then the proof slide', target: 22, kind: 'proof', slide: 7, onScreen: '' },
+  { id: 'S13', title: "What's next", target: 16, kind: 'slide', slide: 8, onScreen: "/pitch slide 8: what's next." },
 ];
 
 // ------------------------------------------------------------------ args
@@ -92,7 +93,7 @@ if (onlyArg) {
       for (let i = a; i <= b; i++) wanted.push(`S${String(i).padStart(2, '0')}`);
     } else if (SEGMENTS.some((s) => s.id === t)) wanted.push(t);
     else {
-      console.error(`unknown segment "${tok}" (use S01..S12, a range like S06-S10, slides or devnet)`);
+      console.error(`unknown segment "${tok}" (use S01..S13, a range like S07-S11, slides or devnet)`);
       process.exit(2);
     }
   }
@@ -562,8 +563,8 @@ async function captureDevnet(browser) {
       return s;
     };
 
-    // ---------------- S06 overview: the whole terminal, then the market strip and the book ladder
-    let t0 = rec.mark('S06');
+    // ---------------- S07 overview: the whole terminal, then the market strip and the book ladder
+    let t0 = rec.mark('S07');
     await until(t0, 3.5);
     await camera.zoomTop(page, 1.5);
     await until(t0, 8.4);
@@ -573,11 +574,11 @@ async function captureDevnet(browser) {
     await until(t0, 13.4);
     await camera.reset(page);
     await until(t0, 15);
-    segs.S06 = { start: t0, end: rec.mark('S06-end') };
-    facts.S06 = 'Full terminal with the striped "Local devnet. Not a live deployment." banner and the LOCAL DEVNET badge; zoom (CSS transform, banner kept in frame) on the market strip (bid, ask, perp oracle, spot, mirrored from mainnet every second), then on the Book @107 ladder (simulated HyperCore: the mainnet book plus simulated orders) with the v4 pool price marker.';
+    segs.S07 = { start: t0, end: rec.mark('S07-end') };
+    facts.S07 = 'Full terminal with the striped "Local devnet. Not a live deployment." banner and the LOCAL DEVNET badge; zoom (CSS transform, banner kept in frame) on the market strip (bid, ask, perp oracle, spot, mirrored from mainnet every second), then on the Book @107 ladder (simulated HyperCore: the mainnet book plus simulated orders) with the v4 pool price marker.';
 
-    // ---------------- S07 swaps
-    t0 = rec.mark('S07');
+    // ---------------- S08 swaps
+    t0 = rec.mark('S08');
     await tab(details, 'Activity');
     await scenario.advance(/sells 4 HYPE/);
     const sell = await scenario.waitFor(/check: SwapPriced\.fee ([\d.]+ bp) == PoolManager Swap\.fee ([\d.]+ bp): (\w+)/);
@@ -602,11 +603,11 @@ async function captureDevnet(browser) {
     await until(t0, 25.6);
     await camera.reset(page);
     await until(t0, 27.2);
-    segs.S07 = { start: t0, end: rec.mark('S07-end') };
-    facts.S07 = `scenario.mjs --step beats 1-3, run live: the trader sells 4 HYPE (after a realigning arbitrage swap if the book moved), buys with 600 USDC, then an arbitrage swap pulls the pool back to the book. Pool swap fee pane zoomed: the term breakdown (base, gap, spread, inventory), the regime, and the footer "Recomputed with computeFee ... matches the hook"; Activity feed updating. Terminal check lines: "${facts.sell}" / "${facts.buy}".`;
+    segs.S08 = { start: t0, end: rec.mark('S08-end') };
+    facts.S08 = `scenario.mjs --step beats 1-3, run live: the trader sells 4 HYPE (after a realigning arbitrage swap if the book moved), buys with 600 USDC, then an arbitrage swap pulls the pool back to the book. Pool swap fee pane zoomed: the term breakdown (base, gap, spread, inventory), the regime, and the footer "Recomputed with computeFee ... matches the hook"; Activity feed updating. Terminal check lines: "${facts.sell}" / "${facts.buy}".`;
 
-    // ---------------- S08 curator
-    t0 = rec.mark('S08');
+    // ---------------- S09 curator
+    t0 = rec.mark('S09');
     await tab(details, 'Curator');
     await camera.zoomMain(page, PANE.lower, 1.5, 1300, { ax: 0.32, ay: 0.3 });
     await scenario.advance(/Curator proposes/);
@@ -629,12 +630,12 @@ async function captureDevnet(browser) {
     await page.waitForTimeout(3600);
     await camera.reset(page);
     await page.waitForTimeout(1400);
-    segs.S08 = { start: t0, end: rec.mark('S08-end') };
+    segs.S09 = { start: t0, end: rec.mark('S09-end') };
     const skewLine = /the vault is now ([-\d.]+%) long HYPE against the new 35% target/.exec(scenario.since());
-    facts.S08 = `Beat 4: curator proposeParams (target HYPE weight 50% -> 35%); Details > Curator shows "Parameter change pending" with the block countdown (activates at block ${facts.activatesAt}); the ${C.fmtTime(cdEnd - cdStart)} real wait is shown at ${cdSpeed ? `${cdSpeed.factor}x speed with an "${cdSpeed.factor}x speed" caption` : 'normal speed'}. Beat 5: activateParams; Inventory skew beam against the new 35% target${skewLine ? ` (the vault is ${skewLine[1]} long HYPE)` : ''}, then the fee pane: sells pay the skew term, buys get a discount.`;
+    facts.S09 = `Beat 4: the curator's change (target HYPE weight 50% -> 35%) is signed with a hash-based one-time key and sent through PostQuantumCurator.execute, which verifies it on-chain and calls proposeParams (the terminal shows the replay reverting with LeafAlreadyUsed and a direct proposeParams reverting with NotCurator); Details > Curator shows the "Curator key: Hash-based, post-quantum" card (one-time keys used) and "Parameter change pending" with the block countdown (activates at block ${facts.activatesAt}); the ${C.fmtTime(cdEnd - cdStart)} real wait is shown at ${cdSpeed ? `${cdSpeed.factor}x speed with an "${cdSpeed.factor}x speed" caption` : 'normal speed'}. Beat 5: activateParams; Inventory skew beam against the new 35% target${skewLine ? ` (the vault is ${skewLine[1]} long HYPE)` : ''}, then the fee pane: sells pay the skew term, buys get a discount.`;
 
-    // ---------------- S09 maker order
-    t0 = rec.mark('S09');
+    // ---------------- S10 maker order
+    t0 = rec.mark('S10');
     await tab(details, 'Book leg orders');
     await camera.scrollPane(page, `${PANE.inventory} .pane-scroll`, 'top');
     await scenario.advance(/poke\(\) places/);
@@ -675,16 +676,16 @@ async function captureDevnet(browser) {
     }
     await camera.reset(page);
     await page.waitForTimeout(1800);
-    segs.S09 = { start: t0, end: rec.mark('S09-end') };
+    segs.S10 = { start: t0, end: rec.mark('S10-end') };
     const sec5 = scenario.buf.slice(scenario.buf.lastIndexOf('5. poke()'));
     const orders = [...sec5.matchAll(/MakerOrderPlaced (sell|buy) ([\d.]+) HYPE @ ([\d.]+) (ALO|IOC)/g)].map(
       (m) => `${m[1]} ${m[2]} HYPE @ ${m[3]} ${m[4] === 'ALO' ? 'ALO (post-only, rests on the book)' : 'IOC (skew past the hard band: takes liquidity at once)'}`,
     );
-    facts.S09 = `Beat 6: poke() sends the hook's rebalancing order through CoreWriter${orders[0] ? `: ${orders[0]}` : ''}; Book @107 ladder and Details > Book leg orders (joined to MakerOrderPlaced by cloid).${rejections ? ` HyperCore rejected ${rejections} attempt(s) silently (an ALO that would have crossed); the walkthrough re-poked after the cooldown${rejSpeed ? `, shown at ${rejSpeed.factor}x speed` : ''}.` : ''} Outcome: ${fillOutcome}${waitSpeed ? ` (the wait shown at ${waitSpeed.factor}x speed with a caption)` : ''}; Fills (simulated) table.${orders[1] ? ` Next poke: the hook infers the fill from balances (MakerOrderCancelled reason 3) and places ${orders[1]}; Inventory skew beam.` : ' Then the Inventory skew beam.'}`;
+    facts.S10 = `Beat 6: poke() sends the hook's rebalancing order through CoreWriter${orders[0] ? `: ${orders[0]}` : ''}; Book @107 ladder and Details > Book leg orders (joined to MakerOrderPlaced by cloid).${rejections ? ` HyperCore rejected ${rejections} attempt(s) silently (an ALO that would have crossed); the walkthrough re-poked after the cooldown${rejSpeed ? `, shown at ${rejSpeed.factor}x speed` : ''}.` : ''} Outcome: ${fillOutcome}${waitSpeed ? ` (the wait shown at ${waitSpeed.factor}x speed with a caption)` : ''}; Fills (simulated) table.${orders[1] ? ` Next poke: the hook infers the fill from balances (MakerOrderCancelled reason 3) and places ${orders[1]}; Inventory skew beam.` : ' Then the Inventory skew beam.'}`;
     facts.fill = fillOutcome;
 
-    // ---------------- S10 redemption
-    t0 = rec.mark('S10');
+    // ---------------- S11 redemption
+    t0 = rec.mark('S11');
     await camera.scrollPane(page, `${PANE.inventory} .pane-scroll`, 'top');
     await tab(details, 'Activity');
     await tab(ticket, 'Claim');
@@ -712,9 +713,9 @@ async function captureDevnet(browser) {
     await page.waitForTimeout(3200);
     await camera.reset(page);
     await page.waitForTimeout(1500);
-    segs.S10 = { start: t0, end: rec.mark('S10-end') };
+    segs.S11 = { start: t0, end: rec.mark('S11-end') };
     const cryst = /Crystallized feeShares .+/.exec(scenario.since());
-    facts.S10 = `Beats 9-12: alice (the walkthrough's depositor; the page's read-only wallet is her address) redeems 40% of her shares: pool leg and idle paid now, the book-leg share becomes a claim (${facts.claim}). "Your position" > Claim shows the claim waiting, then ready after sweep() brings the funds back from HyperCore (CoreWriter action 13)${swSpeed ? `, wait shown at ${swSpeed.factor}x` : ''}; alice claims; crystallize()${crSpeed ? ` after the crystallize interval (shown at ${crSpeed.factor}x)` : ''}${cryst ? ` (${cryst[0].trim()})` : ''}. Activity pane: Redeemed, Swept, Claimed, Crystallized.`;
+    facts.S11 = `Beats 9-12: alice (the walkthrough's depositor; the page's read-only wallet is her address) redeems 40% of her shares: pool leg and idle paid now, the book-leg share becomes a claim (${facts.claim}). "Your position" > Claim shows the claim waiting, then ready after sweep() brings the funds back from HyperCore (CoreWriter action 13)${swSpeed ? `, wait shown at ${swSpeed.factor}x` : ''}; alice claims; crystallize()${crSpeed ? ` after the crystallize interval (shown at ${crSpeed.factor}x)` : ''}${cryst ? ` (${cryst[0].trim()})` : ''}. Activity pane: Redeemed, Swept, Claimed, Crystallized.`;
     void cdSpeed;
 
     await scenario.waitFor(/Walkthrough complete/, 60_000).catch(() => log('the walkthrough did not print "Walkthrough complete" within 60 s'));

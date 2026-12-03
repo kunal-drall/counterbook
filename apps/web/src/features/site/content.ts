@@ -46,6 +46,7 @@ export const BEATS: Beat[] = [
     rail: "Check the manager",
     title: "Anyone can check the manager.",
     body: "NAV is computed on-chain from both legs at the book mid. The curator is paid only on outperformance against holding the assets, and every fee can be recomputed from events and HyperCore data.",
+    note: "The curator\u2019s own key can be post-quantum: PostQuantumCurator acts only on a hash-based signature verified on-chain.",
   },
 ];
 

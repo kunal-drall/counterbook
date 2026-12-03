@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { toFunctionSelector, type AbiFunction } from "viem";
+import { counterbookVaultAbi } from "@counterbook/sdk";
 import { fmtBp, fmtDateTime, fmtInt, fmtUnits, shortHex } from "../lib/format";
 import { explorerTxUrl } from "../lib/links";
 import { NETWORK_LABEL } from "../state/chain";
@@ -127,7 +129,7 @@ function matches(e: ChainEvent, f: Filter): boolean {
   if (f === "all") return true;
   if (f === "swaps") return e.name === "SwapPriced" || e.name === "ReadFailed";
   if (f === "orders") return e.name === "MakerOrderPlaced" || e.name === "MakerOrderCancelled";
-  return e.source === "vault";
+  return e.source === "vault" || e.source === "curator";
 }
 
 const LABELS: Record<string, string> = {
@@ -144,7 +146,16 @@ const LABELS: Record<string, string> = {
   ParamsProposed: "Parameters proposed",
   ParamsActivated: "Parameters activated",
   DepositsPausedSet: "Deposit pause changed",
+  Executed: "Curator action, hash-signed",
+  KeysRotated: "Curator keys rotated",
 };
+
+/** Vault functions a PostQuantumCurator calls, by selector (from the SDK's vault ABI). */
+const CURATOR_CALLS: Record<string, string> = Object.fromEntries(
+  counterbookVaultAbi
+    .filter((x) => x.type === "function" && ["proposeParams", "setDepositsPaused", "transfer", "approve"].includes(x.name))
+    .map((x) => [toFunctionSelector(x as AbiFunction), (x as AbiFunction).name]),
+);
 
 function label(e: ChainEvent): string {
   return LABELS[e.name] ?? e.name;
@@ -205,6 +216,16 @@ function details(e: ChainEvent, base: string, quote: string, d0: number, d1: num
       return <>Activates at block {fmtInt(Number(a.activatesAt))}</>;
     case "ParamsActivated":
       return <span className="font-mono text-[11px]">{shortHex(String(a.paramsHash), 10, 6)}</span>;
+    case "Executed": {
+      const sel = String(a.selector ?? "");
+      return (
+        <span className="text-brass-bright">
+          One-time key #{fmtInt(Number(a.leaf))} verified on-chain, then {CURATOR_CALLS[sel] ?? sel}
+        </span>
+      );
+    }
+    case "KeysRotated":
+      return <>Epoch {fmtInt(Number(a.epoch))}, new root {shortHex(String(a.root), 6, 4)}</>;
     case "DepositsPausedSet":
       return <>{a.paused ? "Deposits paused" : "Deposits resumed"}</>;
     case "ReadFailed":

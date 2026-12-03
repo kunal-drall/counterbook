@@ -796,7 +796,44 @@ html[data-pk-slide="7"] .pk-slide[data-n="7"] {
   color: var(--cb-pencil);
 }
 
-/* ---------- 6. Proof ---------- */
+/* ---------- 6. Post-quantum curator ---------- */
+
+.pk-body--quantum {
+  inset: calc(140 * var(--u)) calc(96 * var(--u)) calc(56 * var(--u));
+  grid-template-columns: 1fr calc(860 * var(--u));
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    "h h"
+    "list ledger"
+    "note note";
+  column-gap: calc(88 * var(--u));
+  row-gap: calc(44 * var(--u));
+}
+.pk-body--quantum .pk-h {
+  grid-area: h;
+  font-size: calc(62 * var(--u));
+}
+.pk-body--quantum .pk-list {
+  grid-area: list;
+}
+.pk-ledger--quantum {
+  grid-area: ledger;
+}
+.pk-ledger--quantum .pk-ledger-row {
+  grid-template-columns: calc(250 * var(--u)) 1fr;
+}
+.pk-ledger--quantum .pk-ledger-fig {
+  font-size: calc(40 * var(--u));
+}
+.pk-ledger--quantum .pk-ledger-text {
+  font-size: calc(24 * var(--u));
+}
+.pk-quantum-note {
+  grid-area: note;
+  max-width: 64em;
+}
+
+/* ---------- 7. Proof ---------- */
 
 .pk-body--proof {
   inset: calc(140 * var(--u)) calc(96 * var(--u)) calc(56 * var(--u));
@@ -1029,6 +1066,7 @@ html[data-pk-slide="7"] .pk-slide[data-n="7"] {
   .pk-body,
   .pk-body--title,
   .pk-body--mech,
+  .pk-body--quantum,
   .pk-body--proof {
     position: relative;
     inset: auto;
@@ -1109,6 +1147,15 @@ html[data-pk-slide="7"] .pk-slide[data-n="7"] {
     font-size: calc(52 * var(--u));
   }
   .pk-ledger-text {
+    font-size: calc(32 * var(--u));
+  }
+  .pk-ledger--quantum .pk-ledger-row {
+    grid-template-columns: 1fr;
+  }
+  .pk-ledger--quantum .pk-ledger-fig {
+    font-size: calc(52 * var(--u));
+  }
+  .pk-ledger--quantum .pk-ledger-text {
     font-size: calc(32 * var(--u));
   }
 

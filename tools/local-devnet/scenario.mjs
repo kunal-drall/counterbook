@@ -6,7 +6,8 @@
 //   1. activate the CoreAgent's HyperCore account (runbook step 6: 1 USDC spot send from a funded Core account)
 //   2. seed: deposit about 5,000 USDC of value, sweep to fund the book leg, a second deposit in the vault's mix, recenter
 //   3. swaps both ways through a PoolSwapTest router: the fee moves with gap, spread and skew
-//   4. curator strategy migration: targetWeight 50% -> 35% (proposeParams, delay, activateParams)
+//   4. curator strategy migration: targetWeight 50% -> 35%, signed with the curator's hash-based (post-quantum)
+//      one-time key and verified on-chain by PostQuantumCurator (execute -> proposeParams), delay, activateParams
 //   5. poke(): the hook places an ALO behind the touch; HyperCore rests it, then fills it or the hook cancels on TTL
 //   6. redemption with an async claim on the book leg, sweep, claim
 //   7. crystallize the performance fee against HODL
@@ -30,6 +31,9 @@ import {
   encodeSpotSend,
   feeParamsFromChain,
   getNetworkConfig,
+  hashSigSign,
+  postQuantumCuratorAbi,
+  postQuantumExecuteDigest,
   refSqrtPriceX96,
   sqrtPriceX96ToPriceX18,
   stateViewAbi,
@@ -37,6 +41,7 @@ import {
 } from '@counterbook/sdk';
 import { decodeEventLog, decodeFunctionResult, encodeAbiParameters, encodeFunctionData, erc20Abi, formatUnits, maxUint256, parseAbi, parseUnits } from 'viem';
 import { ADDR, INFO_URL, MANDATE, ROLE, applySdkDevnetEnv, rpc, sleep } from './lib/common.mjs';
+import { DEVNET_PQ_MASTER, devnetCuratorKeys } from './lib/pq.mjs';
 import { cdwAbi, coreWriterAbi, devnetChain, mockUsdcAbi, poolManagerEventsAbi, poolSwapTestAbi, publicClient, walletFor } from './lib/chain.mjs';
 
 // ------------------------------------------------------------------ setup
@@ -61,6 +66,8 @@ const NAMES = new Map([
   [who.curator.toLowerCase(), 'curator'],
   [who.deployer.toLowerCase(), 'deployer'],
 ]);
+const pqAddr = record.devnet?.postQuantumCurator && !/^0x0{40}$/i.test(record.devnet.postQuantumCurator) ? record.devnet.postQuantumCurator : null;
+if (pqAddr) NAMES.set(pqAddr.toLowerCase(), 'PostQuantumCurator');
 const nm = (a) => NAMES.get(String(a).toLowerCase()) ?? String(a);
 const vault = { address: dep.vault, abi: counterbookVaultAbi };
 const hook = { address: dep.hook, abi: counterbookHookAbi };
@@ -238,6 +245,7 @@ const eventAbis = [
   [dep.coreAgent, coreAgentAbi],
   [ADDR.coreWriter, coreWriterAbi],
   [dep.uniswap.poolManager, poolManagerEventsAbi],
+  ...(pqAddr ? [[pqAddr, postQuantumCuratorAbi]] : []),
 ];
 
 function describeEvent(addr, ev) {
@@ -275,6 +283,8 @@ function describeEvent(addr, ev) {
       return `CoreAgent BridgedToCore ${a.base ? hype(a.evmAmount) : usdc(a.evmAmount)}`;
     case 'CoreActionSent':
       return null; // the RawAction line says the same
+    case 'Executed':
+      return `PostQuantumCurator Executed: hash-based signature verified, one-time key #${a.leaf} (epoch ${a.epoch}) -> ${nm(a.target)} ${a.selector}`;
     default:
       return ev.eventName;
   }
@@ -530,11 +540,44 @@ async function walkthrough(bounds, skippedSeed) {
   await sleep(STEP_PAUSE_MS);
 
   // ---------------------------------------------------------------- 4
-  await beat('Curator proposes target weight 50% -> 35%', `Details > Curator: "Parameter change pending" counts down ${bounds.paramDelayBlocks} blocks; activating early reverts.`);
+  await beat('Curator proposes target weight 50% -> 35% (hash-signed)', `Details > Curator: the hash-based key spends one of its one-time keys; "Parameter change pending" counts down ${bounds.paramDelayBlocks} blocks; activating early reverts.`);
   h('4. Curator strategy migration: target HYPE weight 50% -> 35% (and hard band 15% -> 20%, so the rebalance stays passive)');
   const cur = await publicClient.readContract({ ...vault, functionName: 'params' });
   const next = { ...cur, targetWeight: 350_000, hardBand: 200_000 };
-  const { events: pe } = await send('curator proposeParams', who.curator, { ...vault, functionName: 'proposeParams', args: [next] });
+  let pe;
+  if (pqAddr) {
+    // The vault's curator is a PostQuantumCurator: it calls proposeParams only on a hash-based one-time
+    // signature over (chain, curator, epoch, key index, target, calldata), verified on-chain. Hybrid mode: the
+    // transaction must also come from its operator (the curator account).
+    const pq = { address: pqAddr, abi: postQuantumCuratorAbi };
+    const data = encodeFunctionData({ abi: counterbookVaultAbi, functionName: 'proposeParams', args: [next] });
+    const [used, epoch, capacity] = await Promise.all(
+      ['usedCount', 'epoch', 'capacity'].map((fn) => publicClient.readContract({ ...pq, functionName: fn })),
+    );
+    const leaf = Number(used);
+    const digest = postQuantumExecuteDigest({ chainId: devnetChain.id, curator: pqAddr, epoch: BigInt(epoch), leaf, target: dep.vault, data });
+    const { sig, proof } = hashSigSign(devnetCuratorKeys(), DEVNET_PQ_MASTER, leaf, digest);
+    p(`curator signs with hash-based one-time key #${leaf} of ${capacity} (WOTS+ over keccak-256: ${sig.length * 32} bytes + a ${proof.length}-hash Merkle proof)`);
+    ({ events: pe } = await send('curator execute(proposeParams), hash-signed', who.curator, {
+      ...pq,
+      functionName: 'execute',
+      args: [dep.vault, data, leaf, sig, proof],
+    }));
+    try {
+      await publicClient.simulateContract({ account: who.curator, ...pq, functionName: 'execute', args: [dep.vault, data, leaf, sig, proof] });
+      p('   (unexpected: replaying the signature would succeed)');
+    } catch (e) {
+      p(`   replaying the same signature reverts (eth_call): ${revertName(e)}`);
+    }
+    try {
+      await publicClient.simulateContract({ account: who.curator, ...vault, functionName: 'proposeParams', args: [next] });
+      p('   (unexpected: the ECDSA account could call proposeParams directly)');
+    } catch (e) {
+      p(`   proposeParams straight from the curator's ECDSA account reverts (eth_call): ${revertName(e)}`);
+    }
+  } else {
+    ({ events: pe } = await send('curator proposeParams', who.curator, { ...vault, functionName: 'proposeParams', args: [next] }));
+  }
   const activatesAt = Number(pe.find((e) => e.ev.eventName === 'ParamsProposed')?.ev.args.activatesAt ?? 0);
   const [pending, at, exists] = await publicClient.readContract({ ...vault, functionName: 'pendingParams' });
   p(`pendingParams(): exists=${exists}, activatesAt=${at}, targetWeight ${pct(cur.targetWeight)} -> ${pct(pending.targetWeight)}, hardBand ${pct(cur.hardBand)} -> ${pct(pending.hardBand)}`);

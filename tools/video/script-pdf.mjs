@@ -92,7 +92,7 @@ const html = `<!doctype html><html><head><meta charset="utf-8">
 <ul>
   <li>Quiet room; same microphone and distance for every clip. Earbuds with a mic or a USB mic beat the laptop mic.</li>
   <li>QuickTime Player: File &gt; New Audio Recording (or Voice Memos, saved as .m4a). Start about 0.5 s after pressing record; stop about 0.5 s after finishing.</li>
-  <li>Save one clip per segment as <code>S01.m4a</code> … <code>S12.m4a</code> in <code>tools/video/voice/</code>. Re-record any single clip as often as you like.</li>
+  <li>Save one clip per segment as <code>S01.m4a</code> … <code>S13.m4a</code> in <code>tools/video/voice/</code>. Re-record any single clip as often as you like.</li>
   <li>Then run <code>node tools/video/assemble.mjs</code> to get <code>tools/video/out/counterbook-demo.mp4</code>.</li>
   <li class="rule">Say plainly that nothing is deployed on-chain and the order-book fills are simulated. Avoid: first, eliminates LVR, zero keepers, zero fees, risk-free, guaranteed. Credit Aven for in-block pricing.</li>
 </ul>

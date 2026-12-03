@@ -11,8 +11,8 @@ Demo video: (link added at submission)
 Built for the Uniswap Hook Incubator (UHI11) hookathon, theme "Active Management and Curation".
 
 - **Not deployed on any chain.** HyperEVM testnet funds could not be obtained, and a mainnet deployment was declined: a real maker order needs a vault of about 105 USDC or more (one order is at most 10% of NAV, and HyperCore's minimum order is 10 USDC). The local devnet below is the demo.
-- **133 Foundry tests**: unit, integration, fuzz, invariant (with `fail_on_revert`), the review's regression tests, and Uniswap V4Quoter tests.
-- **Coverage**: 97.27% of lines and 80.50% of branches, measured with `forge coverage --ir-minimum`.
+- **170 Foundry tests**: unit, integration, fuzz, invariant (with `fail_on_revert`), the review's regression tests, Uniswap V4Quoter tests, and 37 for the post-quantum curator (including a test vector shared with the TypeScript signer).
+- **Coverage**: 97.28% of lines and 80.81% of branches in `src/`, measured with `forge coverage --ir-minimum`. This excludes `HashSig`'s inline-assembly verifier, which forge coverage can't instrument; it is fuzzed against a plain-Solidity reference and checked against the shared test vector.
 - **One independent review**, not a professional audit: 1 high, 3 medium, 3 low and 6 informational findings. Ten proofs of concept were reproduced; every finding is fixed except one informational item that is a documented limit, and the proofs of concept are kept as regression tests. See the [Audit section of contracts/README.md](contracts/README.md#audit).
 - **Live site**: [app.counterbook.xyz](https://app.counterbook.xyz) shows live HyperCore data with an explicit "not deployed" state; [docs](https://counterbook.xyz/docs) and [landing page](https://counterbook.xyz/about) on counterbook.xyz.
 
@@ -21,6 +21,7 @@ Built for the Uniswap Hook Incubator (UHI11) hookathon, theme "Active Management
 - **Pricing.** The hook prices every swap from HyperCore's best bid and offer, read through a precompile in the same block. The fee is a base rate plus the pool's gap to the book, the book's spread, and the vault's inventory skew. See [Fee model](https://counterbook.xyz/docs/fee-model).
 - **Rebalancing.** When flow skews the vault, the hook posts a maker order on HyperCore through CoreWriter instead of swapping through an AMM. Order outcomes are inferred from HyperCore balances, because CoreWriter returns nothing. See [Rebalancing](https://counterbook.xyz/docs/rebalancing).
 - **Curation.** NAV is computed on-chain across both venues. A curator sets parameters within immutable bounds and behind a delay, and earns a performance fee only on outperformance against holding the assets (high-water mark). See [Curation](https://counterbook.xyz/docs/curation).
+- **Post-quantum curator.** The curator is the only privileged key in the system: prices are read in-block, the HyperCore account is driven by contract code, and anyone can call `poke`. `PostQuantumCurator` can hold the role and acts only on a hash-based one-time signature verified on-chain (WOTS+ in a Merkle tree over keccak-256, the XMSS/LMS family). Its security rests on keccak-256 alone, it has an optional hybrid mode that also requires an ECDSA operator, and the hook and vault are unchanged. It protects curator authority only; depositors' wallets still use ECDSA. See [Post-quantum curator](https://counterbook.xyz/docs/post-quantum) and the byte-exact [spec](docs/spec/hashsig.md).
 
 ## Screenshots
 
@@ -46,7 +47,7 @@ pnpm install
 pnpm devnet          # app at http://localhost:3105, labelled "Local devnet"
 ```
 
-The scenario activates the vault's HyperCore account, seeds the vault, funds the book leg, runs swaps and shows the fee changing with gap, spread and skew. The curator then moves the target weight from 50% to 35%, the hook posts a maker order on the simulated book, and it fills. It finishes with a redemption, an async claim and the performance fee.
+The scenario activates the vault's HyperCore account, seeds the vault, funds the book leg, runs swaps and shows the fee changing with gap, spread and skew. The curator then moves the target weight from 50% to 35%, signed with a hash-based one-time key and verified on-chain by `PostQuantumCurator`; the hook posts a maker order on the simulated book, and it fills. It finishes with a redemption, an async claim and the performance fee.
 
 `pnpm devnet --exit` stops after the scenario; `--capture` also writes screenshots to `tools/local-devnet/.state/screenshots/`. With the devnet running, `pnpm devnet:scenario` runs the walkthrough again. Requires Node 22.18+, pnpm 10 and Foundry 1.9. Details: [tools/local-devnet/README.md](tools/local-devnet/README.md).
 
@@ -55,7 +56,7 @@ The scenario activates the vault's HyperCore account, seeds the vault, funds the
 ```bash
 # contracts
 cd contracts
-forge build --sizes && forge test        # 133 tests
+forge build --sizes && forge test        # 170 tests
 FOUNDRY_PROFILE=ci forge test            # fuzz at 10,000 runs
 forge coverage --ir-minimum --report summary --no-match-coverage "(test|script)/"
 cd ..

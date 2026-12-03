@@ -6,6 +6,7 @@ import { explorerAddressUrl } from "../lib/links";
 import { NETWORK_LABEL } from "../state/chain";
 import { useNetwork } from "../state/network";
 import type { ParamsJSON, VaultJSON } from "../data/types";
+import { usePqCurator } from "../data/usePqCurator";
 import { ExternalLink, Note, cx } from "./ui";
 
 type Unit = "bp" | "mult" | "frac" | "ticks" | "blocks";
@@ -106,6 +107,7 @@ export function CuratorPane({ vault, blockNumber }: { vault: VaultJSON | null; b
             )
           ) : null}
         </div>
+        <CuratorKey curator={vault.curator} blockNumber={blockNumber} />
         {pending ? (
           <div className="transit-outline rounded-[2px] px-3 py-2.5" role="status" aria-live="polite">
             <p className="type-value text-transit">Parameter change pending</p>
@@ -139,6 +141,46 @@ export function CuratorPane({ vault, blockNumber }: { vault: VaultJSON | null; b
           showPending={!!pending}
         />
       </div>
+    </div>
+  );
+}
+
+const PQ_DOCS = "https://counterbook.xyz/docs/post-quantum";
+
+/** What holds the curator role. A PostQuantumCurator shows its hash-based key's state, read on-chain. */
+function CuratorKey({ curator, blockNumber }: { curator: VaultJSON["curator"]; blockNumber: number | null }) {
+  const k = usePqCurator(curator, blockNumber);
+  if (!curator || k.kind === "loading") return null;
+  if (k.kind !== "pq") {
+    return (
+      <p className="text-[12px] leading-[1.5] text-steel">
+        Curator key: {k.kind === "account" ? "an ECDSA account" : "a contract"}. A{" "}
+        <ExternalLink href={PQ_DOCS} className="text-fog">
+          PostQuantumCurator
+        </ExternalLink>{" "}
+        can hold this role instead.
+      </p>
+    );
+  }
+  const relay = /^0x0{40}$/i.test(k.operator);
+  return (
+    <div className="rounded-[2px] border border-brass/50 px-3 py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className="type-label">Curator key</span>
+        <span className="type-dense font-medium text-brass-bright">Hash-based, post-quantum</span>
+      </div>
+      <p className="mt-1 text-[12px] leading-[1.45] text-steel">
+        Each action needs a one-time WOTS+ signature over keccak-256, verified on-chain. No ECDSA key can call the vault.{" "}
+        <ExternalLink href={PQ_DOCS} className="text-fog">
+          How it works
+        </ExternalLink>
+      </p>
+      <dl className="mt-1 grid grid-cols-2 gap-x-4">
+        <Fixed label="Keys used" value={`${fmtInt(k.used)} of ${fmtInt(k.capacity)}`} />
+        <Fixed label="Epoch" value={fmtInt(k.epoch)} />
+        <Fixed label={relay ? "Relay" : "Operator"} value={relay ? "anyone" : shortHex(k.operator, 4, 4)} />
+        <Fixed label="Root" value={shortHex(k.root, 4, 4)} />
+      </dl>
     </div>
   );
 }

@@ -55,7 +55,7 @@ export function Terminal() {
   const snap = useSnapshot();
   const reference = useReference(isTestnet);
   const book = useBook();
-  const events = useEvents();
+  const events = useEvents(snap.vault?.curator ?? null);
   const orders = useAgentOrders(dep?.coreAgent);
   const fills = useAgentFills(dep?.coreAgent);
   const isMobile = useMediaQuery("(max-width: 767.98px)", false);

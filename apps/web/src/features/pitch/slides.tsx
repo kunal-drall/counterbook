@@ -395,11 +395,51 @@ function Curation() {
   );
 }
 
-/* ---------- 6. Proof ---------- */
+/* ---------- 6. Post-quantum curator ---------- */
+
+const PQ_FACTS: { figure: string; text: ReactNode }[] = [
+  { figure: "keccak\u2011256", text: "is the only assumption. No elliptic curve, no lattice." },
+  { figure: "2,144 B", text: "one-time signature (WOTS+) plus a Merkle proof. 1,024 keys per tree, rotated by a signed call." },
+  { figure: "~92k gas", text: "to verify a signature on-chain. The whole signed strategy change is about 378k, well inside HyperEVM\u2019s 2M-gas fast blocks." },
+  { figure: "0 lines", text: "changed in the hook or the vault. The curator is simply this contract\u2019s address." },
+];
+
+function Quantum() {
+  return (
+    <div className="pk-body pk-body--quantum">
+      <h2 className="pk-h">
+        One key steers the vault.
+        <br />
+        It can be post&#8209;quantum.
+      </h2>
+      <ul className="pk-list">
+        <li>The curator is the only privileged key. Prices are read in-block, the HyperCore account is contract code, and anyone can poke.</li>
+        <li>
+          <span className="pk-cmd">PostQuantumCurator</span> holds the role and acts only on a hash-based one-time signature, verified on-chain.
+        </li>
+        <li>Hybrid mode also requires today&rsquo;s ECDSA signer, so an attacker needs both keys.</li>
+      </ul>
+      <dl className="pk-ledger pk-ledger--quantum">
+        {PQ_FACTS.map((row) => (
+          <div className="pk-ledger-row" key={row.figure}>
+            <dt className="pk-ledger-fig num">{row.figure}</dt>
+            <dd className="pk-ledger-text">{row.text}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="pk-note pk-quantum-note">
+        On Dec 2, 2026 the NSA urged an immediate move to post-quantum cryptography; Ethereum&rsquo;s research favours hash-based signatures over
+        Keccak&#8209;256. This protects curator authority. Depositors&rsquo; wallets still use HyperEVM&rsquo;s ECDSA.
+      </p>
+    </div>
+  );
+}
+
+/* ---------- 7. Proof ---------- */
 
 const PROOF: { figure: string; text: ReactNode }[] = [
-  { figure: "133", text: "Foundry tests: unit, integration, fuzz and invariant." },
-  { figure: "97.3%", text: "of lines covered, and 80.5% of branches." },
+  { figure: "170", text: "Foundry tests: unit, integration, fuzz and invariant, including 37 for the post-quantum curator." },
+  { figure: "97.3%", text: "of lines covered, and 80.8% of branches (the assembly verifier is fuzzed instead)." },
   {
     figure: "7 fixed",
     text: "findings from an independent review: 1 High, 3 Medium, 3 Low. Each is kept as a regression test.",
@@ -443,12 +483,12 @@ function Proof() {
           </div>
         ))}
       </dl>
-      <p className="pk-note pk-proof-note">One independent review, not a professional audit. The local devnet is the demo.</p>
+      <p className="pk-note pk-proof-note">One independent review, not a professional audit; the post-quantum curator was added after it. The local devnet is the demo.</p>
     </div>
   );
 }
 
-/* ---------- 7. What's next ---------- */
+/* ---------- 8. What's next ---------- */
 
 function Next() {
   return (
@@ -473,7 +513,7 @@ function Next() {
         </li>
       </ol>
       <p className="pk-copy pk-next-also">
-        Alongside: a vault factory with more curators, and a professional audit before any outside deposits.
+        Alongside: a vault factory with more curators, and a professional audit, post-quantum curator included, before any outside deposits.
       </p>
       <p className="pk-links">
         <Mark className="pk-links-mark" />
@@ -494,6 +534,7 @@ export const SLIDES: DeckSlide[] = [
   { id: "insight", title: "The order book is chain state", node: <Insight /> },
   { id: "mechanism", title: "Priced from the book, rebalanced on the book", node: <Mechanism /> },
   { id: "curation", title: "Curation", node: <Curation /> },
+  { id: "quantum", title: "Post-quantum curator", node: <Quantum /> },
   { id: "proof", title: "Proof", node: <Proof /> },
   { id: "next", title: "What’s next", node: <Next /> },
 ];

@@ -1,0 +1,79 @@
+---
+title: Post-quantum curator
+description: Holding the curator role with a hash-based key. PostQuantumCurator acts only on a one-time signature verified on-chain, with security that rests on keccak-256 alone.
+---
+
+The curator is the one privileged role in Counterbook, and it can be held by a hash-based key. `PostQuantumCurator` is a small contract that holds the role and acts only on a **hash-based one-time signature** verified on-chain. Its security rests on keccak-256 alone: there is no elliptic-curve or lattice assumption. The hook and the vault are unchanged. The vault's `curator` is simply this contract's address.
+
+v0 status: built and tested in this repository and used by the local devnet. It is not deployed on any chain and is outside the scope of the independent review described in [Security](/docs/security).
+
+## Why the curator
+
+Every other part of Counterbook already avoids a long-lived key:
+
+| Part | Who acts | Key involved |
+|---|---|---|
+| Swap pricing | The hook, from HyperCore's book read in the same block | None |
+| Book-leg orders | The vault's HyperCore account, driven by contract code through CoreWriter | None: no private key exists for a contract |
+| Rebalancing, sweeps, claims | Anyone (`poke`, `sweep`, `recenter`, `claim`) | None needed |
+| Strategy changes, pausing deposits | **The curator** | One account, for months or years |
+
+An Ethereum account's ECDSA public key is public from the first transaction it signs. That public key is what an attack on elliptic curves, whether by a future quantum computer or by new mathematics, would start from. Even then, the curator stays bounded: a change must fit the immutable bounds and wait out the delay, during which depositors can redeem. But the curator is the one place where a broken key could steer pooled funds. That is the role a hash-based key protects.
+
+## Why now
+
+- **Dec 2, 2026:** the NSA told operators of National Security Systems to accelerate their move to post-quantum cryptography immediately, after frontier AI companies disclosed findings affecting some cryptography in use. In a joint statement, the NSA, CISA and the Office of the National Cyber Director said the advances do not present an immediate and widespread threat. ([The Hacker News](https://thehackernews.com/2026/12/nsa-urges-immediate-post-quantum.html), [Breaking Defense](https://breakingdefense.com/2026/12/nsa-urges-immediate-shift-to-post-quantum-encryption-for-national-security-systems/))
+- **Other chains:** Ethereum's post-quantum research favours hash-based signatures, with Keccak-256 as the preferred hash ([The Quantum Insider, Nov 27](https://thequantuminsider.com/2026/11/27/ethereum-shift-hash-based-signatures-post-quantum-security/)). Solana is targeting quantum-resistant recovery keys by March 2027, and Zcash proposed a hash-based scheme for transparent transactions ([Cointelegraph, Dec 3](https://cointelegraph.com/news/crypto-protocols-accelerate-post-quantum-upgrades-nsa-warning)).
+
+We chose a hash-based scheme rather than a lattice one (ML-DSA, Falcon) on purpose. Its security depends only on the hash function. It needs no new precompile, and it fits in HyperEVM's 2M-gas fast blocks.
+
+## How it works
+
+`PostQuantumCurator` holds a Merkle root over 2<sup>h</sup> one-time public keys. Each curator action spends one of them.
+
+1. **Off-chain**, the curator's signer derives the one-time keys from a 32-byte secret and signs the action's digest with the next unused key (WOTS+, w = 16, 67 hash chains).
+2. **On-chain**, `execute(target, data, leaf, sig, proof)` recomputes the one-time public key from the signature by finishing each hash chain. It hashes the key into a leaf and climbs the Merkle proof to the stored root.
+3. If the root matches and the key is unused, the contract marks it used and makes the call: for example `vault.proposeParams(...)` or `vault.setDepositsPaused(...)`. It bubbles up any revert.
+
+The digest binds the chain id, the curator contract, the key epoch, the key index and the exact call (target and calldata). So a signature can't be replayed on another chain, contract, epoch or call.
+
+| Property | Value |
+|---|---|
+| One-time signature | WOTS+ over keccak-256, w = 16: 67 chains, 2,144 bytes |
+| Many-time key | A Merkle tree of height h (1–20, immutable per contract). The devnet uses h = 10, so 1,024 actions. |
+| Rotation | `rotateKeys(newRoot, newSeed)`, callable only through a signed `execute`. It starts a new epoch. |
+| Verification cost | About 92k gas to verify a typical signature (159k worst case). A whole hash-signed `execute(proposeParams)` at h = 10 is about 378k gas, inside HyperEVM's 2M-gas fast blocks. |
+| Hybrid mode | An optional `operator`. When set, the transaction must also come from that ECDSA account, so an attacker needs both keys. When unset, anyone can relay a signed action. |
+| Security | About 128-bit post-quantum security for keccak-256 preimage-type problems (Grover). Every hash call has its own domain (seed, key, chain, step, level, index). |
+
+It follows the XMSS and LMS family (NIST SP 800-208), built from the same one-time-signature component as SPHINCS+/SLH-DSA (FIPS 205). It is not a certified XMSS or LMS implementation, because it uses keccak-256 tweakable hashes instead of SHA-2 or SHAKE with bitmasks. The byte-exact specification is [`docs/spec/hashsig.md`](https://github.com/kunal-drall/counterbook/blob/main/docs/spec/hashsig.md).
+
+## Using it
+
+Deploy `PostQuantumCurator(root, seed, height, operator)` first, then pass its address as the vault's curator. The SDK derives keys and signs:
+
+```ts
+import { hashSigKeygen, hashSigSign, postQuantumExecuteDigest } from "@counterbook/sdk";
+
+const keys = hashSigKeygen({ master, height: 10 }); // master: the curator's 32-byte secret
+// deploy PostQuantumCurator(keys.root, keys.seed, 10, operator), then the vault with that curator
+
+const leaf = signerState.next++; // a local counter that only goes up, saved before signing
+if (await curator.read.isUsed([leaf])) throw new Error("one-time key already used");
+const data = encodeFunctionData({ abi: counterbookVaultAbi, functionName: "proposeParams", args: [next] });
+const digest = postQuantumExecuteDigest({ chainId, curator: curator.address, epoch, leaf, target: vault, data });
+const { sig, proof } = hashSigSign(keys, master, leaf, digest);
+await curator.write.execute([vault, data, leaf, sig, proof]);
+```
+
+The local devnet's walkthrough does this for the strategy change (it takes the key index from `usedCount()`, which is fine for its public test key on a fresh chain) from 50% to 35% HYPE. It then shows that a replay of the same signature reverts with `LeafAlreadyUsed`, and that a direct `proposeParams` from any account, the operator included, reverts with `NotCurator`.
+
+## The one rule
+
+**Never sign twice with the same one-time key.** Two signatures from one WOTS+ key reveal enough of its hash chains to forge a third. The contract refuses a used key, but the signer must also never produce a second signature for a key it has already used, even for a transaction that never landed. Keep a local counter that only goes up and save it before signing, check `isUsed(leaf)` first, and never re-sign a key whose transaction reverted. `usedCount()` counts keys spent on-chain; it is not a safe pointer, because a reverted transaction leaves it unchanged even though its signature was broadcast. This is the standard caveat for stateful hash-based signatures (NIST SP 800-208). Use a fresh secret for every contract and every key epoch: the one-time keys depend only on the secret, so reusing it after `rotateKeys`, or for a second curator, reuses keys.
+
+## What it does not do
+
+- It protects curator authority, not depositors. Depositors' wallets and HyperEVM transactions still use ECDSA. Changing that is a protocol-level change on HyperEVM, outside what a hook can do.
+- It does not remove the curator's bounds. Immutable bounds, the change delay and the redemption path apply exactly as before.
+- It is not reviewed yet. It joins the scope of the external audit planned before outside deposits.

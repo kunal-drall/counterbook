@@ -38,7 +38,7 @@ From the repository root:
 
 ```bash
 # contracts
-cd contracts && forge build && forge test     # 133 tests
+cd contracts && forge build && forge test     # 170 tests
 FOUNDRY_PROFILE=ci forge test                 # fuzz at 10,000 runs
 forge coverage --ir-minimum --report summary --no-match-coverage "(test|script)/"
 
@@ -61,7 +61,7 @@ The contract tests run in layers:
 | Router quoting | `test/Quoter.t.sol`: Uniswap's V4Quoter quotes equal the executed outputs, including with the vault skewed |
 | Live reads (opt-in) | `test/fork/HyperCoreLive.t.sol`, skipped unless `HYPERCORE_LIVE=true`: fetches the real mainnet BBO, perp oracle and spot price bytes with `eth_call`, replays them at the precompile addresses, and checks that `HyperCoreReader` decodes them exactly |
 
-Coverage, measured with `forge coverage --ir-minimum`: 97.27% of lines and 80.50% of branches.
+Coverage, measured with `forge coverage --ir-minimum`: 97.28% of lines and 80.81% of branches in `src/`. This excludes `HashSig`'s inline-assembly verifier, which forge coverage can't instrument; it is fuzzed against a plain-Solidity reference instead.
 
 ## Deploy
 

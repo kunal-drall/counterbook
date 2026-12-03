@@ -76,7 +76,7 @@ pnpm devnet            # app at http://localhost:3105, labelled "Local devnet"; 
 pnpm devnet --exit --capture   # run the scenario, write screenshots to tools/local-devnet/.state/screenshots, stop
 ```
 
-Coverage on 2026-11-29: 97.27% lines, 95.42% statements, 80.50% branches, 96.38% functions.
+Coverage on 2026-11-29: 97.27% lines, 95.42% statements, 80.50% branches, 96.38% functions. On 2026-12-03, with the post-quantum curator: 97.28% of lines and 80.81% of branches in `src/`, excluding `HashSig`'s inline assembly, which forge coverage can't instrument (6.8% shown). It is fuzzed against the plain-Solidity reference in `test/utils/HashSigSigner.sol`. `test_codeSizes` fails under coverage only, because coverage builds unoptimized.
 
 Contract sizes (runtime, limit 24,576 B):
 
@@ -162,6 +162,27 @@ The devnet is `tools/local-devnet`. Running the app against real contracts there
 
 The user was given answers for the UHI "Project Details Update" (rename to Counterbook, new description) and "Progress Update 2". Whether they submitted them is not recorded here.
 
+### 4.13 Post-quantum curator (2026-12-03, night before submission)
+
+- **Why.** On Dec 2, 2026 the NSA urged an immediate move to post-quantum cryptography after AI-assisted cryptography disclosures. Ethereum's research favours hash-based signatures over Keccak-256. Solana is targeting quantum-resistant recovery keys by March 2027. Colosseum Copilot showed that generic "quantum wallet/vault" projects are common in hackathons and none are among the published winners, so the feature is scoped to Counterbook's own trust problem: the curator is its only privileged key.
+- **What.**
+  - `contracts/src/PostQuantumCurator.sol` and `libraries/HashSig.sol`: WOTS+ (w = 16, 67 chains) in a Merkle tree over keccak-256, verified on-chain, with key epochs and rotation via a signed call. An optional hybrid operator requires an ECDSA account as well. The hook and vault are untouched.
+  - `packages/sdk/src/hashsig.ts`: keygen, signing, a verifier mirror and the execute digest.
+  - A byte-exact spec in `docs/spec/hashsig.md`. A shared vector (`contracts/test/vectors/hashsig_vector.json`) is reproduced by Solidity, TypeScript and a one-off independent Python implementation.
+- **Numbers.**
+  - 37 new forge tests, so 170 pass in total. 41 new SDK tests.
+  - About 92k gas to verify, 159k worst case. A whole `execute(proposeParams)` at height 10 is about 378k gas.
+- **Where it shows.**
+  - The devnet deploys a `PostQuantumCurator` as the vault's curator. It uses a public devnet-only key, `keccak256("counterbook-devnet-curator-hashsig")`, at height 10, and the curator account is the operator.
+  - The walkthrough's 50% to 35% change is hash-signed. It then shows a replay reverting with `LeafAlreadyUsed` and a direct `proposeParams` reverting with `NotCurator`.
+  - The app's Curator pane shows a "Curator key: Hash-based, post-quantum" card, and Activity shows "Curator action, hash-signed".
+  - Also: `/docs/post-quantum`, pitch slide 6, a landing note, the README, and video segment S06 (13 segments now).
+- **Signer rules (in the spec and docs).**
+  - Never sign twice with one leaf.
+  - Keep a local counter that only goes up, and check `isUsed`. `usedCount` is not a safe pointer.
+  - Use one master secret per (contract, epoch).
+- **Not reviewed.** It was added after the independent review and is in scope for the planned audit.
+
 ### Commits on `main`
 
 | Commit | Change |
@@ -212,8 +233,8 @@ The user was given answers for the UHI "Project Details Update" (rename to Count
 
 - The UHI rules mark down AI voices and bar them from demo day. Never generate or synthesize the narration.
 - Full guide: [docs/DEMO_RECORDING.md](DEMO_RECORDING.md).
-- **Prepared:** the visuals are captured as 12 silent segments in `tools/video/out/segments/`, with a 4:06.7 silent preview at `tools/video/out/preview-silent.mp4`. Re-capture with `pnpm devnet --fresh` then `node tools/video/capture.mjs`.
-- **Narration:** [docs/VIDEO_SCRIPT.md](VIDEO_SCRIPT.md). The user records `tools/video/voice/S01.m4a` … `S12.m4a` in their own voice.
+- **Prepared:** the visuals are captured as 13 silent segments in `tools/video/out/segments/` (S06 is the post-quantum curator slide), with a silent preview at `tools/video/out/preview-silent.mp4`. Re-capture with `pnpm devnet --fresh` then `node tools/video/capture.mjs`.
+- **Narration:** [docs/VIDEO_SCRIPT.md](VIDEO_SCRIPT.md), with the timed PDF at `docs/video/counterbook-video-script.pdf`. The user records `tools/video/voice/S01.m4a` … `S13.m4a` in their own voice.
 - **Assembly:** `node tools/video/assemble.mjs` produces `tools/video/out/counterbook-demo.mp4` and fails if it runs over 5:00.
 - Recording surface: `pnpm devnet --fresh`, which resets to a seeded vault and prints "Ready to record". Then run `pnpm devnet:scenario --step` on camera; it pauses before each of 12 beats.
 - Suggested shot list (about 4:30):
@@ -226,7 +247,7 @@ The user was given answers for the UHI "Project Details Update" (rename to Count
      - `poke()` placing the maker order (Book leg and Orders panes, joined by cloid), then the fill;
      - inventory back toward target;
      - a redemption with an async claim.
-  4. **3:30–4:10** Proof. `forge test` (133 passing), coverage, the audit regression tests, `Quoter.t.sol`.
+  4. **3:30–4:10** Proof. `forge test` (170 passing), coverage, the audit regression tests, `Quoter.t.sol`.
   5. **4:10–4:30** Limits stated plainly: not deployed on-chain, why, and v1 venues.
 - Upload to YouTube or Loom, add the link to the README and the submission. Keep it public or unlisted, accessible to judges.
 
