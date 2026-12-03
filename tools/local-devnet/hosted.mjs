@@ -51,12 +51,16 @@ function kill(child, sig = 'SIGTERM') {
   }
 }
 
+let sim = null;
+let scenario = null;
+
 function shutdown(code = 0) {
   if (stopping) return;
   stopping = true;
-  for (const c of core.values()) kill(c);
+  const all = () => [...core.values(), sim, scenario].filter(Boolean);
+  for (const c of all()) kill(c);
   setTimeout(() => {
-    for (const c of core.values()) kill(c, 'SIGKILL');
+    for (const c of all()) kill(c, 'SIGKILL');
     process.exit(code);
   }, 2_000).unref();
 }
@@ -78,8 +82,6 @@ async function waitFor(what, fn, timeoutMs, everyMs = 500) {
 }
 
 // ------------------------------------------------------------------ simulator
-
-let sim = null;
 
 async function startSim() {
   copyFileSync(join(BAKE_DIR, 'hypercore-state.json'), join(STATE_DIR, 'hypercore-state.json'));
@@ -125,18 +127,19 @@ async function reset() {
 
 function runScenario() {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [...NODE_FLAGS, join(DEVNET_DIR, 'scenario.mjs'), '--step'], {
+    const child = (scenario = spawn(process.execPath, [...NODE_FLAGS, join(DEVNET_DIR, 'scenario.mjs'), '--step'], {
       cwd: ROOT,
-      env: { ...process.env, SCENARIO_PAUSE_MS: process.env.SCENARIO_PAUSE_MS ?? '4000' },
+      env: { ...process.env, SCENARIO_PAUSE_MS: process.env.SCENARIO_PAUSE_MS ?? '8000' },
       stdio: ['ignore', 'inherit', 'inherit'], // no input: --step announces each beat and runs straight through
       detached: true,
-    });
+    }));
     const timer = setTimeout(() => {
       log.warn(`scenario still running after ${RUN_TIMEOUT_MS / 60_000} min; stopping it`);
       kill(child, 'SIGKILL');
     }, RUN_TIMEOUT_MS);
     child.on('exit', (code) => {
       clearTimeout(timer);
+      scenario = null;
       resolve(code ?? 1);
     });
   });

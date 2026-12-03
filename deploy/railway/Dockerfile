@@ -7,8 +7,8 @@
 #           next start, the scripted walkthrough on a loop, and the read-only gateway on $PORT (the only
 #           public port).
 #
-# Railway builds it from the repo root (service variable RAILWAY_DOCKERFILE_PATH=deploy/railway/Dockerfile,
-# config deploy/railway/railway.json).
+# Railway builds it from the repo root. Service settings (project counterbook-devnet, service devnet): variable
+# RAILWAY_DOCKERFILE_PATH=deploy/railway/Dockerfile, PORT=8080, healthcheck /healthz (300 s), restart ALWAYS.
 FROM node:22-bookworm-slim
 
 RUN apt-get update \
