@@ -197,7 +197,10 @@ async function handleRpc(req, res, { rpcUrl, allow }) {
   return send(res, 200, batch ? out : out[0]);
 }
 
-async function handleInfo(req, res, { infoUrl, allow, allowGlobal }) {
+/** Info types the simulator answers by asking the mainnet info API (cached briefly); capped for the whole gateway. */
+const MAINNET_PROXIED = new Set(['candleSnapshot', 'spotMeta']);
+
+async function handleInfo(req, res, { infoUrl, allow, allowGlobal, allowMainnet }) {
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' }, { allow: 'POST' });
   if (!allow(clientIp(req)) || !allowGlobal('all')) return send(res, 429, { error: 'Rate limited' }, { 'retry-after': '2' });
   let body;
@@ -209,6 +212,7 @@ async function handleInfo(req, res, { infoUrl, allow, allowGlobal }) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || !INFO_ALLOW.has(body.type)) {
     return send(res, 400, { error: `info type ${JSON.stringify(body?.type ?? null)} is not served by the hosted devnet` });
   }
+  if (MAINNET_PROXIED.has(body.type) && !allowMainnet('all')) return send(res, 429, { error: 'Rate limited' }, { 'retry-after': '5' });
   try {
     const { status, text } = await forwardJson(infoUrl, body, 10_000);
     return send(res, status, text);
@@ -238,7 +242,9 @@ function proxyApp(req, res, appPort) {
 export function startGateway({ port, appPort, rpcUrl, infoUrl, log = console.log }) {
   const rpcAllow = buckets(Number(process.env.GATEWAY_RPC_BURST ?? 600), Number(process.env.GATEWAY_RPC_PER_SEC ?? 40));
   const infoAllow = buckets(Number(process.env.GATEWAY_INFO_BURST ?? 60), Number(process.env.GATEWAY_INFO_PER_SEC ?? 6));
-  const infoGlobal = buckets(Number(process.env.GATEWAY_INFO_GLOBAL_BURST ?? 200), Number(process.env.GATEWAY_INFO_GLOBAL_PER_SEC ?? 40));
+  const infoGlobal = buckets(Number(process.env.GATEWAY_INFO_GLOBAL_BURST ?? 400), Number(process.env.GATEWAY_INFO_GLOBAL_PER_SEC ?? 100));
+  // Keeps visitors from spending the container's mainnet info API allowance (the mirror's fallback source).
+  const infoMainnet = buckets(Number(process.env.GATEWAY_INFO_MAINNET_BURST ?? 30), Number(process.env.GATEWAY_INFO_MAINNET_PER_SEC ?? 2));
   const server = http.createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0];
     if (path === '/rpc') {
@@ -246,7 +252,7 @@ export function startGateway({ port, appPort, rpcUrl, infoUrl, log = console.log
       if (req.method !== 'POST') return send(res, 405, rpcError(null, -32600, 'POST JSON-RPC only'), { allow: 'POST' });
       return void handleRpc(req, res, { rpcUrl, allow: rpcAllow });
     }
-    if (path === '/hl/info') return void handleInfo(req, res, { infoUrl, allow: infoAllow, allowGlobal: infoGlobal });
+    if (path === '/hl/info') return void handleInfo(req, res, { infoUrl, allow: infoAllow, allowGlobal: infoGlobal, allowMainnet: infoMainnet });
     if (path === '/healthz') return send(res, 200, { ok: true });
     return proxyApp(req, res, appPort);
   });
