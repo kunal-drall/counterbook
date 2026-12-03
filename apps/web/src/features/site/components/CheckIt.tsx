@@ -37,6 +37,17 @@ export function CheckIt() {
           </div>
           <div className="cb-dl-row">
             <dt>
+              Watch it run
+              <small>Read-only hosted devnet: simulated HyperCore, prices mirrored live, walkthrough on a loop</small>
+            </dt>
+            <dd>
+              <a className="cb-link" href="https://devnet.counterbook.xyz" rel="noopener noreferrer">
+                devnet.counterbook.xyz
+              </a>
+            </dd>
+          </div>
+          <div className="cb-dl-row">
+            <dt>
               Run it locally
               <small>Real contracts on a local chain, HyperCore prices mirrored live, simulated order book</small>
             </dt>

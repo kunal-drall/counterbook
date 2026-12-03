@@ -24,6 +24,7 @@ It was built for the Uniswap Hook Incubator cohort 11 (UHI11) hookathon, theme "
 | Docs | https://counterbook.xyz/docs (13 pages) |
 | Landing | https://counterbook.xyz/about (`/landing` redirects here) |
 | On-chain deployment | **None, on any chain.** See decision D6. |
+| Hosted devnet | https://devnet.counterbook.xyz: read-only, Railway project `counterbook-devnet`; built from `deploy/railway/Dockerfile`; runtime `tools/local-devnet/hosted.mjs` with gateway `lib/gateway.mjs` |
 
 ### Repository layout
 

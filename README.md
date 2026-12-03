@@ -32,6 +32,10 @@ From the local devnet (`pnpm devnet --exit --capture`). The contracts run on a l
 
 ![Pool swap fee pane: hook.quoteFee for both directions, broken into base, gap, spread and inventory terms](docs/design/devnet/swap-fee-breakdown.png)
 
+## Watch it without installing
+
+A read-only hosted copy of the local devnet runs at **[devnet.counterbook.xyz](https://devnet.counterbook.xyz)**. It shows the same contracts on an anvil chain, with HyperCore simulated and prices mirrored from HyperEVM mainnet. It replays the scripted walkthrough on a loop. It is not a live deployment, and it accepts no transactions.
+
 ## Run the whole stack locally
 
 One command starts a local chain with the HyperCore precompiles mocked and fed real HyperEVM mainnet prices every second, a simulated HyperCore exchange, the real contracts, a scripted scenario and the app:
