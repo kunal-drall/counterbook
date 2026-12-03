@@ -123,3 +123,22 @@ export { getDeployment, getLocalDevnetDeployment, InvalidDeploymentError, type D
 export { isLocalDevnet, localDevnetChainId, localDevnetEnv, withLocalDevnet, type LocalDevnetEnv } from './devnet';
 export { computePoolId, DYNAMIC_FEE_FLAG, OVERRIDE_FEE_FLAG } from './v4';
 export { explorer, EVM_EXPLORER_URL } from './explorer';
+
+// post-quantum curator: hash-based one-time signatures (docs/spec/hashsig.md)
+export {
+  HASHSIG,
+  HashSigError,
+  hashSigDigits,
+  deriveHashSigSeed,
+  hashSigKeygen,
+  hashSigProof,
+  hashSigSign,
+  hashSigComputeRoot,
+  hashSigVerify,
+  postQuantumExecuteDigest,
+  signPostQuantumExecute,
+  type HashSigKeys,
+  type HashSigPublicKey,
+  type HashSigSignature,
+  type PostQuantumExecuteArgs,
+} from './hashsig';

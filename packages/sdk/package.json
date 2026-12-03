@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:live": "LIVE=1 vitest run test/live.test.ts --reporter=verbose --silent=false",
-    "gen:abis": "node scripts/gen-abis.mjs"
+    "gen:abis": "node scripts/gen-abis.mjs",
+    "gen:hashsig-vector": "node --no-warnings scripts/gen-hashsig-vector.mjs"
   },
   "dependencies": {
     "viem": "^2.58.8"

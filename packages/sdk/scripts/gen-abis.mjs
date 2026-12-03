@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Generate typed `as const` ABIs from Foundry output.
-//   Reads  contracts/out/{ICounterbookVault,ICounterbookHook,ICoreAgent}.sol/<Name>.json
-//   Writes packages/sdk/src/abis/{counterbookVault,counterbookHook,coreAgent}.ts
+//   Reads  contracts/out/{ICounterbookVault,ICounterbookHook,ICoreAgent,IPostQuantumCurator}.sol/<Name>.json
+//   Writes packages/sdk/src/abis/{counterbookVault,counterbookHook,coreAgent,postQuantumCurator}.ts
 // Run: node packages/sdk/scripts/gen-abis.mjs   (after `cd contracts && forge build`)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -19,6 +19,7 @@ const targets = [
   { contract: 'ICounterbookVault', file: 'counterbookVault', exportName: 'counterbookVaultAbi', errorsFrom: ['CounterbookVault', 'VaultLib'] },
   { contract: 'ICounterbookHook', file: 'counterbookHook', exportName: 'counterbookHookAbi', errorsFrom: ['CounterbookHook'] },
   { contract: 'ICoreAgent', file: 'coreAgent', exportName: 'coreAgentAbi', errorsFrom: ['CoreAgent'] },
+  { contract: 'IPostQuantumCurator', file: 'postQuantumCurator', exportName: 'postQuantumCuratorAbi', errorsFrom: ['PostQuantumCurator'] },
 ];
 
 const errorSignature = (e) => `${e.name}(${e.inputs.map((i) => i.type).join(',')})`;
