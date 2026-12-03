@@ -7,7 +7,7 @@ import { counterbookVaultAbi } from "@counterbook/sdk";
 import { describeError, type ErrorContext } from "../lib/errors";
 import { fmtNum, fmtUnits, parseAmount, shortHex, unitsToNumber } from "../lib/format";
 import { explorerTxUrl } from "../lib/links";
-import { NETWORK_LABEL } from "../state/chain";
+import { DEVNET_HOSTED, NETWORK_LABEL } from "../state/chain";
 import { useNetwork } from "../state/network";
 import { useAccountState } from "../data/useAccountState";
 import type { VaultView } from "../data/vaultView";
@@ -35,17 +35,27 @@ export function TicketPane({ vault, className }: { vault: VaultView | null; clas
   return (
     <Pane
       title="Your position"
-      source={deployed ? (net.localDevnet ? "Local devnet" : `${NETWORK_LABEL[chainId].long}`) : "Not deployed"}
+      source={deployed ? (net.localDevnet ? (DEVNET_HOSTED ? "Hosted devnet" : "Local devnet") : `${NETWORK_LABEL[chainId].long}`) : "Not deployed"}
       className={className}
       // The desktop layout fixes pane heights; the form scrolls inside its pane instead of spilling over the next one.
       bodyClassName="pane-scroll flex flex-col"
     >
-      <Tabs items={MODES} value={mode} onChange={setMode} label="Vault action" idPrefix={`${id}-ticket`} className="border-b border-slate px-1" size="sm" />
-      {MODES.map((m) => (
-        <TabPanel key={m.key} idPrefix={`${id}-ticket`} tab={m.key} active={mode === m.key} className="flex flex-col gap-3 p-3">
-          {m.key === "deposit" ? <Deposit vault={vault} /> : m.key === "redeem" ? <Redeem vault={vault} /> : <Claim />}
-        </TabPanel>
-      ))}
+      {DEVNET_HOSTED ? (
+        <div className="p-3">
+          <Note tone="neutral" title="Deposit, redeem and claim">
+            This hosted devnet is read-only. Run <code className="font-mono text-[11px] text-fog">pnpm devnet</code> locally to try deposits.
+          </Note>
+        </div>
+      ) : (
+        <>
+          <Tabs items={MODES} value={mode} onChange={setMode} label="Vault action" idPrefix={`${id}-ticket`} className="border-b border-slate px-1" size="sm" />
+          {MODES.map((m) => (
+            <TabPanel key={m.key} idPrefix={`${id}-ticket`} tab={m.key} active={mode === m.key} className="flex flex-col gap-3 p-3">
+              {m.key === "deposit" ? <Deposit vault={vault} /> : m.key === "redeem" ? <Redeem vault={vault} /> : <Claim />}
+            </TabPanel>
+          ))}
+        </>
+      )}
     </Pane>
   );
 }

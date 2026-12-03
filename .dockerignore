@@ -1,0 +1,24 @@
+# Docker build context (deploy/railway/Dockerfile): no local installs, build output or devnet state.
+.git
+**/node_modules
+**/.next
+**/.next-*
+**/.turbo
+**/*.tsbuildinfo
+apps/web/.source
+apps/web/out
+out
+tools/local-devnet/.state
+contracts/out
+contracts/cache
+contracts/broadcast
+contracts/lib
+.vercel
+.env
+.env.*
+playwright-report
+test-results
+artifacts/tmp
+docs/internal
+._*
+.DS_Store

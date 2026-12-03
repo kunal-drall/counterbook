@@ -14,13 +14,17 @@
 // after the scenario), --step (run the scenario one beat at a time, waiting for Enter), --fresh (for
 // recording takes: stop whatever a previous devnet left on the ports, start clean, seed the vault, and
 // stop at "Ready to record" with no demo swaps run; add --step to run the walkthrough right after).
+// --bake (for the hosted devnet image, deploy/railway): build, deploy and seed exactly as --fresh does,
+// with no app, then write the chain state (anvil_dumpState), the simulator state, the deployment record
+// to .state/baked (or $DEVNET_BAKE_DIR) and exit. hosted.mjs starts from there.
 // Ctrl-C stops every process this started.
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import {
   ADDR,
-  ANVIL_HOST,
+  ANVIL_ARGS,
   ANVIL_PORT,
   APP_PORT,
   APP_URL,
@@ -48,6 +52,9 @@ import { readMainnetMarket, writeMarket } from './lib/mirror.mjs';
 import { describeHolders, portBusy, stopStaleDevnet } from './lib/procs.mjs';
 
 const args = new Set(process.argv.slice(2));
+const BAKE = args.has('--bake');
+if (BAKE) for (const a of ['--no-app', '--no-scenario', '--exit']) args.add(a);
+const BAKE_DIR = process.env.DEVNET_BAKE_DIR ?? join(STATE_DIR, 'baked');
 const FRESH = args.has('--fresh');
 const STEP = args.has('--step');
 const log = makeLogger('devnet', 'devnet.log');
@@ -204,16 +211,7 @@ function build() {
 }
 
 async function startAnvil() {
-  const argv = [
-    '--host', ANVIL_HOST,
-    '--port', String(ANVIL_PORT),
-    '--chain-id', String(CHAIN_ID),
-    '--block-time', '1',
-    '--gas-limit', '100000000',
-    '--hardfork', 'cancun',
-    '--accounts', '10',
-    '--balance', '100000',
-  ];
+  const argv = ANVIL_ARGS;
   log.info(`anvil ${argv.join(' ')}`);
   startChild('anvil', 'anvil', argv, { logFile: 'anvil.log' });
   await waitFor('anvil', () => rpcUp(), 20_000, 200);
@@ -387,6 +385,40 @@ function runNodeScript(name, file, extra = []) {
   });
 }
 
+/**
+ * --bake: the seeded chain, the simulator state that matches it, and the record, for the hosted devnet
+ * image. The simulator is stopped first (it saves its state on every block), so its
+ * state never runs ahead of the dumped chain.
+ */
+async function bake(record) {
+  await sleep(6_000); // let the simulator apply the seed's last CoreWriter actions (2-block delay)
+  const sim = children.find((c) => c.name === 'hypercore');
+  if (sim) {
+    sim.child.expectedExit = true;
+    const gone = new Promise((r) => sim.child.once('exit', r));
+    try {
+      process.kill(-sim.child.pid, 'SIGTERM');
+    } catch {
+      /* already gone */
+    }
+    await gone;
+  }
+  mkdirSync(BAKE_DIR, { recursive: true });
+  const hex = await rpc('anvil_dumpState');
+  const raw = Buffer.from(hex.slice(2), 'hex');
+  let json;
+  try {
+    json = gunzipSync(raw).toString('utf8');
+  } catch {
+    json = raw.toString('utf8');
+  }
+  const head = JSON.parse(json).best_block_number;
+  writeFileSync(join(BAKE_DIR, 'anvil-state.json'), json);
+  copyFileSync(join(STATE_DIR, 'hypercore-state.json'), join(BAKE_DIR, 'hypercore-state.json'));
+  writeFileSync(join(BAKE_DIR, 'local.json'), `${JSON.stringify(record, null, 2)}\n`);
+  log.info(`baked: chain state at block ${head}, simulator state and record in ${BAKE_DIR}`);
+}
+
 function readyToRecord() {
   const line = '='.repeat(78);
   console.log(`\n${line}`);
@@ -423,10 +455,16 @@ async function main() {
   await startHyperCore();
   if (!args.has('--no-app')) await startApp(record);
 
-  if (FRESH) {
+  if (FRESH || BAKE) {
     // A take starts from here: CoreAgent active, vault seeded and recentered, no demo swaps, no order.
     const code = await runNodeScript('seed', 'scenario.mjs', ['--seed-only']);
     if (code !== 0) die(`seeding the vault failed (exit ${code}); see the output above and tools/local-devnet/.state/*.log`);
+    if (stopping) return;
+    if (BAKE) {
+      await bake(record);
+      stopAll(0);
+      return;
+    }
     readyToRecord();
   }
   if (!args.has('--no-scenario') && (!FRESH || STEP)) {

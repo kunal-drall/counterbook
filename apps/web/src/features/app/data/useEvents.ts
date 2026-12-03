@@ -137,7 +137,7 @@ export function useEvents(): EventsState {
       setState((s) => ({ ...s, error: msg }));
     };
 
-    const run = async () => {
+    const run = async (): Promise<void> => {
       // Backfill: newest chunk first, down to the deploy block (bounded).
       try {
         const latest = await client.getBlockNumber();
@@ -177,6 +177,13 @@ export function useEvents(): EventsState {
         if (stopped || high == null) continue;
         try {
           const latest = await client.getBlockNumber();
+          if (net.localDevnet && latest < high) {
+            // The devnet chain went back (the hosted devnet reverts to its post-seed snapshot between
+            // walkthrough runs): drop what was read and scan again from the deployment block.
+            seen.clear();
+            setState(EMPTY);
+            return run();
+          }
           let from: bigint = high + 1n;
           while (!stopped && from <= latest) {
             const to: bigint = from + CHUNK - 1n < latest ? from + CHUNK - 1n : latest;
@@ -196,7 +203,7 @@ export function useEvents(): EventsState {
     return () => {
       stopped = true;
     };
-  }, [chainId, dep, net.addresses.coreWriter, visible]);
+  }, [chainId, dep, net.addresses.coreWriter, net.localDevnet, visible]);
 
   // Block timestamps for the most recent event blocks (for readable times).
   const want = state.events

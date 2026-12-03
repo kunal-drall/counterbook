@@ -26,6 +26,17 @@ export const INFO_PORT = Number(process.env.DEVNET_INFO_PORT ?? 8547);
 export const INFO_URL = process.env.DEVNET_INFO_URL ?? `http://${ANVIL_HOST}:${INFO_PORT}/info`;
 export const APP_PORT = Number(process.env.DEVNET_APP_PORT ?? 3105);
 export const APP_URL = `http://localhost:${APP_PORT}`;
+/** anvil's flags (devnet.mjs; hosted.mjs starts the baked chain with the same ones plus --load-state). */
+export const ANVIL_ARGS = [
+  '--host', ANVIL_HOST,
+  '--port', String(ANVIL_PORT),
+  '--chain-id', String(CHAIN_ID),
+  '--block-time', '1',
+  '--gas-limit', '100000000',
+  '--hardfork', 'cancun',
+  '--accounts', '10',
+  '--balance', '100000',
+];
 export const MAINNET_RPC_URL = process.env.MAINNET_RPC_URL ?? 'https://rpc.hyperliquid.xyz/evm';
 export const MAINNET_INFO_URL = process.env.MAINNET_INFO_URL ?? 'https://api.hyperliquid.xyz/info';
 

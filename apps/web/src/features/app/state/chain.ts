@@ -25,7 +25,13 @@ export const LOCAL_DEVNET_CHAIN_ID: AppChainId | null = (() => {
   return id === 998 || id === 999 ? id : null;
 })();
 
-const DEVNET_LABEL = { short: "Devnet", long: "the local devnet" } as const;
+/**
+ * The public, read-only hosted devnet (deploy/railway, NEXT_PUBLIC_DEVNET_HOSTED=1 on top of the local devnet
+ * overrides): the banner says so and the app offers no writes. Always false in production.
+ */
+export const DEVNET_HOSTED: boolean = LOCAL_DEVNET_CHAIN_ID != null && process.env.NEXT_PUBLIC_DEVNET_HOSTED === "1";
+
+const DEVNET_LABEL = { short: "Devnet", long: DEVNET_HOSTED ? "the hosted devnet" : "the local devnet" } as const;
 
 export const NETWORK_LABEL: Record<AppChainId, { short: string; long: string }> = {
   998: LOCAL_DEVNET_CHAIN_ID === 998 ? DEVNET_LABEL : { short: "Testnet", long: "HyperEVM testnet" },
