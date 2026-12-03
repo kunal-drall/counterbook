@@ -56,6 +56,10 @@ const MAX_TICKS = 7_200;
  * into the same interval (last value per interval) so the time axis stays uniform. There is no
  * historical BBO, so book-mid history starts when the page opened.
  */
+
+/** Live points needed before the live view draws lines instead of a warm-up note. */
+const LIVE_MIN_POINTS = 6;
+
 export function ChartPane({
   market,
   fee,
@@ -146,7 +150,10 @@ export function ChartPane({
       1,
     );
     const gap = chart.addSeries(LineSeries, { color: C.brass, lineWidth: 1, priceFormat: bpFormat, priceLineVisible: false, lastValueVisible: true }, 1);
-    chart.panes()[1]?.setStretchFactor(0.26);
+    // Keep last-value labels off the pane edges (they clipped at the bottom on phones) and give the bp pane room.
+    mid.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0.12 } });
+    spread.priceScale().applyOptions({ scaleMargins: { top: 0.22, bottom: 0.22 } });
+    chart.panes()[1]?.setStretchFactor(0.34);
     chart.panes()[0]?.setStretchFactor(1);
 
     chartRef.current = chart;
@@ -207,7 +214,9 @@ export function ChartPane({
     const buf = ticks.current;
     if (buf.chainId !== chainId) return;
     const last = buf.list[buf.list.length - 1];
-    if (last && last.block >= market.blockNumber) return;
+    // Skip a repeated read of the same block. A lower block number is a devnet reset (the hosted devnet reverts
+    // to its seed snapshot between runs); the chart is plotted on wall-clock time, so keep appending.
+    if (last && (last.block === market.blockNumber || Math.floor(market.readAt / 1000) < last.t)) return;
     const tick: Tick = {
       t: Math.floor(market.readAt / 1000),
       block: market.blockNumber,
@@ -233,12 +242,23 @@ export function ChartPane({
     if (tick.gap != null) s.gap.update({ time, value: tick.gap });
   }, [market, fee, poolPrice, gapBp, intervalSec, chainId]);
 
+  // Blocks observed since this page opened (derived from props, so no ref is read during render).
+  const [seen, setSeen] = useState<{ chainId: number; block: number; n: number }>({ chainId, block: -1, n: 0 });
+  const seenBlock = market && market.chainId === chainId && market.mid != null ? market.blockNumber : null;
+  if (seenBlock != null && (seen.chainId !== chainId || seen.block !== seenBlock)) {
+    setSeen(seen.chainId !== chainId ? { chainId, block: seenBlock, n: 1 } : { chainId, block: seenBlock, n: seen.n + 1 });
+  }
+
   const summary =
     market?.mid != null
       ? `Book mid ${fmtPrice(market.mid, dec + 1)}${fee ? `, fee band ${fmtBp(fee.sell.feeBp)} bp below and ${fmtBp(fee.buy.feeBp)} bp above` : ""}${poolPrice != null ? `, pool ${fmtPrice(poolPrice, dec + 1)}` : ""}.`
       : "Waiting for the first book read.";
 
   const isLive = view === "live";
+  // The live view has one point per block from page open; until a few blocks have arrived it would draw
+  // stray fragments, so it shows a short warm-up note instead (with a shortcut to the real candle history).
+  const liveCount = seen.chainId === chainId ? seen.n : 0;
+  const warmingUp = isLive && liveCount < LIVE_MIN_POINTS;
 
   return (
     <Pane
@@ -277,7 +297,24 @@ export function ChartPane({
         {!isLive ? <Key swatch={<span className="h-2 w-1.5 bg-patina/60" />}>Trade candles</Key> : null}
         <Key swatch={<span className="h-2 w-1.5 bg-steel/50" />}>{deployed ? "Spread and gap, bp" : "Spread, bp"}</Key>
       </div>
-      <div ref={hostRef} role="img" aria-label={`Price chart. ${summary}`} className="relative min-h-[260px] flex-1" />
+      <div className="relative flex min-h-[260px] flex-1 flex-col">
+        <div ref={hostRef} role="img" aria-label={`Price chart. ${summary}`} className="relative min-h-[260px] flex-1" />
+        {warmingUp ? (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-ink/90 px-6 text-center">
+            <p className="text-sm text-fog">
+              Collecting live points as blocks arrive: <span className="num">{Math.min(liveCount, LIVE_MIN_POINTS)}</span> of {LIVE_MIN_POINTS}.
+            </p>
+            <p className="type-label max-w-[34ch]">HyperCore keeps no bid and ask history, so the live view starts when this page opens.</p>
+            <button
+              type="button"
+              onClick={() => setView("1m")}
+              className="mt-1 rounded-xs border border-slate px-3 py-1 text-sm text-fog hover:border-steel focus-visible:outline focus-visible:outline-2 focus-visible:outline-brass"
+            >
+              Show 1m trade history
+            </button>
+          </div>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate px-3 py-1.5">
         <p className="type-label">
           {!isLive && candles.isError

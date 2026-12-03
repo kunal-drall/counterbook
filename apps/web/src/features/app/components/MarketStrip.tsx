@@ -2,6 +2,7 @@
 
 import { fmtBpFromFrac, fmtInt, fmtPrice, priceDecimals, shortHex } from "../lib/format";
 import { useNetwork } from "../state/network";
+import { DEVNET_HOSTED } from "../state/chain";
 import type { SnapshotState } from "../data/useSnapshot";
 import type { ReferenceMid } from "../data/useHyperCore";
 import { Note, Tick, cx } from "./ui";
@@ -156,7 +157,7 @@ function Provenance({ snap }: { snap: SnapshotState }) {
   const addrs = m.calls.map((c) => shortHex(c.address, 2, 3));
   return (
     <p className="type-label leading-[1.45]">
-      {net.localDevnet ? <span className="text-brass-bright">Local devnet mocks, mirrored from mainnet every second. </span> : null}
+      {net.localDevnet ? <span className="text-brass-bright">{DEVNET_HOSTED ? "Hosted" : "Local"} devnet mocks, mirrored from mainnet every second. </span> : null}
       <span className="hidden lg:inline">
         eth_call to{" "}
         {addrs.map((a, i) => (
