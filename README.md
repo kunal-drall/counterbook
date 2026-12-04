@@ -4,7 +4,7 @@ One inventory. Two venues.
 
 Counterbook is a curated Uniswap v4 vault on HyperEVM. It holds one inventory across a Uniswap v4 pool position and a float on Hyperliquid's HyperCore spot order book. Each swap is priced from the order book read in the same block, and when flow skews the vault, it rebalances by posting maker orders on HyperCore through CoreWriter. NAV and the curator's performance fee are computed on-chain, and the curator role, the only privileged key, can be held by a post-quantum hash-based key verified on-chain.
 
-Demo video: (link added at submission)
+Demo video (4:55, narrated by the author): https://youtu.be/G2lWoIGruzU
 
 ## Status
 

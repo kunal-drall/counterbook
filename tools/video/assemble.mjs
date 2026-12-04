@@ -21,7 +21,11 @@ const LIMIT_S = 300;
 const LEAD_S = 0.3; // voice starts this far into its segment
 const TAIL_S = 0.3; // and the segment runs at least this long after it ends (0.3 + 0.3 = the 0.6 s rule)
 const EXTS = ['m4a', 'wav', 'mp3', 'aac', 'mov'];
-const IDS = Array.from({ length: 12 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`);
+// Segment ids come from the capture manifest (S01..S13 today), so a new segment can't be silently dropped.
+const MANIFEST = join(OUT_DIR, 'manifest.json');
+const IDS = existsSync(MANIFEST)
+  ? JSON.parse(readFileSync(MANIFEST, 'utf8')).segments.map((s) => s.id)
+  : Array.from({ length: 13 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`);
 
 const argv = process.argv.slice(2);
 const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : null);
